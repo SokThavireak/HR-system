@@ -44,6 +44,8 @@ export default function WorksiteMapPicker({ latitude, longitude, onSelect }) {
   const onSelectRef = useRef(onSelect);
   const [mapError, setMapError] = useState('');
   const [locating, setLocating] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searching, setSearching] = useState(false);
 
   onSelectRef.current = onSelect;
 
@@ -132,6 +134,35 @@ export default function WorksiteMapPicker({ latitude, longitude, onSelect }) {
     }
   }, [latitude, longitude]);
 
+  const handleSearch = async () => {
+    const q = searchQuery.trim();
+    if (!q) return;
+    setSearching(true);
+    setMapError('');
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`
+      );
+      const data = await res.json();
+      if (!Array.isArray(data) || data.length === 0) {
+        setMapError('Place not found. Try a broader name (e.g., "Morgan Tower Phnom Penh") or click directly on the map.');
+        return;
+      }
+      const lat = Number(Number(data[0].lat).toFixed(6));
+      const lng = Number(Number(data[0].lon).toFixed(6));
+      if (mapRef.current && window.L) {
+        placePin(window.L, mapRef.current, lat, lng, true);
+      }
+      if (onSelectRef.current) {
+        onSelectRef.current(lat, lng);
+      }
+    } catch {
+      setMapError('Search failed. Click directly on the map or enter coordinates manually.');
+    } finally {
+      setSearching(false);
+    }
+  };
+
   const handleUseMyLocation = () => {
     if (!navigator.geolocation) {
       setMapError('Geolocation is not supported by this browser.');
@@ -143,16 +174,20 @@ export default function WorksiteMapPicker({ latitude, longitude, onSelect }) {
       (pos) => {
         const lat = Number(pos.coords.latitude.toFixed(6));
         const lng = Number(pos.coords.longitude.toFixed(6));
+        const acc = Math.round(pos.coords.accuracy || 0);
         if (mapRef.current && window.L) {
           placePin(window.L, mapRef.current, lat, lng, true);
         }
         if (onSelectRef.current) {
           onSelectRef.current(lat, lng);
         }
+        if (acc > 100) {
+          setMapError(`Browser reported an approximate IP/Wi-Fi location (±${acc} m). Search for your building or click the exact spot on the map.`);
+        }
         setLocating(false);
       },
       () => {
-        setMapError('Could not read your GPS location. Click directly on the map to drop a pin.');
+        setMapError('Could not read your GPS location. Search for a place or click directly on the map.');
         setLocating(false);
       },
       { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
@@ -161,6 +196,31 @@ export default function WorksiteMapPicker({ latitude, longitude, onSelect }) {
 
   return (
     <div className="space-y-2">
+      <div className="flex gap-2">
+        <input
+          type="text"
+          className="flex-1 rounded-lg border px-3 py-1.5 text-xs"
+          placeholder="Search place (e.g., Morgan Tower Phnom Penh)"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              handleSearch();
+            }
+          }}
+        />
+        <button
+          type="button"
+          onClick={handleSearch}
+          disabled={searching}
+          className="rounded-lg px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+          style={{ background: '#9a0002' }}
+        >
+          {searching ? '...' : 'Search'}
+        </button>
+      </div>
+
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-semibold" style={{ color: '#8b7355' }}>
           Click on the map to pin the Main Office (red circle = 100 m geofence)
