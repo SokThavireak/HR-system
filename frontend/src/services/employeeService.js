@@ -19,4 +19,9 @@ export const employeeService = {
   getPerformance: () => api.get('/employee/performance'),
   getProfile: () => api.get('/employee/profile'),
   updateProfile: (data) => api.put('/employee/profile', data),
+
+  // Telegram linking (M3)
+  getTelegramStatus: () => api.get('/employee/telegram/status'),
+  createTelegramLinkToken: () => api.post('/employee/telegram/link-token'),
+  unlinkTelegram: () => api.delete('/employee/telegram/link'),
 };

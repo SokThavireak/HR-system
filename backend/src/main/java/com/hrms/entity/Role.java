@@ -18,6 +18,7 @@ public class Role {
     private String description;
 
     public enum RoleName {
+        ROLE_SUPER_ADMIN,
         ROLE_HR_ADMIN,
         ROLE_EMPLOYEE,
         ROLE_HR_VIEWER

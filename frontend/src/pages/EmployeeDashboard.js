@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { employeeService } from "../services/employeeService";
+import { captureFreshLocation } from "../services/locationHelper";
 import AttendancePage from "./AttendancePage";
 import ToastContainer from "../components/common/ToastContainer";
 import { useToast } from "../hooks/useToast";
@@ -179,20 +180,29 @@ const EmployeeDashboard = ({ user, onLogout }) => {
 
   useEffect(() => { loadData(); }, [loadData]);
 
+  const [clockBusy, setClockBusy] = useState(false);
+
   const handleClock = async () => {
+    if (clockBusy) return;
+    setClockBusy(true);
     try {
+      const locationPayload = await captureFreshLocation({ maxAccuracyMeters: 50 });
       if (!todayRecord?.clockInTime) {
-        const { data } = await employeeService.clockIn({});
+        const { data } = await employeeService.clockIn(locationPayload);
         setTodayRecord(data);
-        showToast("Clocked in successfully!");
+        showToast(`Clocked in at ${data.checkInWorksiteName || "worksite"} (${data.checkInDistanceMeters ?? 0} m)!`);
         employeeService.getDashboardSummary().then(res => setSummary(res.data)).catch(() => { });
       } else if (!todayRecord?.clockOutTime) {
-        const { data } = await employeeService.clockOut({});
+        const { data } = await employeeService.clockOut(locationPayload);
         setTodayRecord(data);
-        showToast("Clocked out successfully!");
+        showToast(`Clocked out at ${data.checkOutWorksiteName || "worksite"} (${data.checkOutDistanceMeters ?? 0} m)!`);
         employeeService.getDashboardSummary().then(res => setSummary(res.data)).catch(() => { });
       }
-    } catch (err) { showToast(err.message || "Action failed", "error"); }
+    } catch (err) {
+      showToast(err.message || "Location verification or attendance action failed", "error");
+    } finally {
+      setClockBusy(false);
+    }
   };
 
   const handleLeaveSubmit = async (e) => {

@@ -69,6 +69,10 @@ public class User {
     @Builder.Default
     private Boolean unusedIlPaid = false;
 
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "worksite_id")
+    private Worksite worksite;
+
     @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(name = "user_roles",
         joinColumns = @JoinColumn(name = "user_id"),

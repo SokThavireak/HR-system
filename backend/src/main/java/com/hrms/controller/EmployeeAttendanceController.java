@@ -1,6 +1,7 @@
 package com.hrms.controller;
 
 import com.hrms.dto.AttendanceResponse;
+import com.hrms.dto.LocationAttendanceRequest;
 import com.hrms.entity.Attendance;
 import com.hrms.entity.User;
 import com.hrms.repository.AttendanceRepository;
@@ -13,6 +14,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -31,13 +33,17 @@ public class EmployeeAttendanceController {
     }
 
     @PostMapping("/clock-in")
-    public ResponseEntity<AttendanceResponse> clockIn(@AuthenticationPrincipal UserDetails ud) {
-        return ResponseEntity.ok(AttendanceResponse.from(attendanceService.clockIn(currentUser(ud).getId())));
+    public ResponseEntity<AttendanceResponse> clockIn(@AuthenticationPrincipal UserDetails ud,
+                                                      @RequestBody(required = false) LocationAttendanceRequest req) {
+        return ResponseEntity.ok(AttendanceResponse.from(
+            attendanceService.clockIn(currentUser(ud).getId(), req, "WEB")));
     }
 
     @PostMapping("/clock-out")
-    public ResponseEntity<AttendanceResponse> clockOut(@AuthenticationPrincipal UserDetails ud) {
-        return ResponseEntity.ok(AttendanceResponse.from(attendanceService.clockOut(currentUser(ud).getId())));
+    public ResponseEntity<AttendanceResponse> clockOut(@AuthenticationPrincipal UserDetails ud,
+                                                       @RequestBody(required = false) LocationAttendanceRequest req) {
+        return ResponseEntity.ok(AttendanceResponse.from(
+            attendanceService.clockOut(currentUser(ud).getId(), req, "WEB")));
     }
 
     @GetMapping("/today")
@@ -46,13 +52,16 @@ public class EmployeeAttendanceController {
         Attendance a = attendanceService.findByUserAndDate(user.getId(), LocalDate.now());
         if (a != null) {
             return ResponseEntity.ok(AttendanceResponse.from(a));
-        } else {
-            Map<String, Object> response = new java.util.HashMap<>();
-            response.put("clockInTime", null);
-            response.put("clockOutTime", null);
-            response.put("message", "Not clocked in today");
-            return ResponseEntity.ok(response);
         }
+        Map<String, Object> response = new HashMap<>();
+        response.put("clockInTime", null);
+        response.put("clockOutTime", null);
+        response.put("worksiteAssigned", user.getWorksite() != null);
+        response.put("worksiteName", user.getWorksite() != null ? user.getWorksite().getName() : null);
+        response.put("message", user.getWorksite() == null
+            ? "You are not assigned to a worksite yet. Please contact your Super Admin."
+            : "Not clocked in today");
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping

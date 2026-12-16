@@ -38,6 +38,9 @@ public class UserProfileResponse {
     private Integer specialLeaveUsed;
     private Boolean unusedIlPaid;
     private Set<String> roles;
+    private WorksiteSummaryResponse worksite;
+    private Boolean worksiteAssigned;
+    private String worksiteNotice;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
@@ -45,6 +48,7 @@ public class UserProfileResponse {
         if (user == null) {
             return null;
         }
+        boolean hasSite = user.getWorksite() != null;
         return UserProfileResponse.builder()
             .id(user.getId())
             .employeeId(user.getEmployeeId())
@@ -67,6 +71,9 @@ public class UserProfileResponse {
             .roles(user.getRoles().stream()
                 .map(r -> r.getName().name())
                 .collect(Collectors.toSet()))
+            .worksite(WorksiteSummaryResponse.from(user.getWorksite()))
+            .worksiteAssigned(hasSite)
+            .worksiteNotice(hasSite ? null : "You are not assigned to a worksite yet. Please contact your Super Admin to assign your worksite before checking in or out.")
             .createdAt(user.getCreatedAt())
             .updatedAt(user.getUpdatedAt())
             .build();

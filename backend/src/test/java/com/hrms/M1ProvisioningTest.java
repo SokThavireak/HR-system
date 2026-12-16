@@ -1,0 +1,253 @@
+package com.hrms;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hrms.entity.Role;
+import com.hrms.entity.User;
+import com.hrms.repository.*;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class M1ProvisioningTest {
+
+    @Autowired private MockMvc mockMvc;
+    @Autowired private ObjectMapper objectMapper;
+    @Autowired private UserRepository userRepo;
+    @Autowired private RoleRepository roleRepo;
+    @Autowired private WorksiteRepository worksiteRepo;
+    @Autowired private AttendanceRepository attendanceRepo;
+    @Autowired private LeaveRequestRepository leaveRepo;
+    @Autowired private PayrollRepository payrollRepo;
+    @Autowired private PerformanceReviewRepository reviewRepo;
+    @Autowired private DepartmentRepository deptRepo;
+    @Autowired private TelegramAccountLinkRepository tgLinkRepo;
+    @Autowired private TelegramLinkTokenRepository tgTokenRepo;
+    @Autowired private PasswordEncoder passwordEncoder;
+
+    private String superAdminToken;
+    private User unassignedEmp;
+    private String unassignedEmpToken;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        tgTokenRepo.deleteAll();
+        tgLinkRepo.deleteAll();
+        reviewRepo.deleteAll();
+        payrollRepo.deleteAll();
+        attendanceRepo.deleteAll();
+        leaveRepo.deleteAll();
+        deptRepo.deleteAll();
+        userRepo.deleteAll();
+        worksiteRepo.deleteAll();
+
+        Role superRole = roleRepo.findByName(Role.RoleName.ROLE_SUPER_ADMIN).orElseThrow();
+        Role empRole = roleRepo.findByName(Role.RoleName.ROLE_EMPLOYEE).orElseThrow();
+
+        userRepo.save(User.builder()
+            .employeeId("500001")
+            .email("super.fictional@example.test")
+            .password(passwordEncoder.encode("SuperPass#2026!"))
+            .firstName("Sora")
+            .lastName("Super")
+            .active(true)
+            .roles(new HashSet<>(Set.of(superRole)))
+            .build());
+
+        unassignedEmp = userRepo.save(User.builder()
+            .employeeId("500002")
+            .email("unassigned.emp@example.test")
+            .password(passwordEncoder.encode("EmpPass#2026!"))
+            .firstName("Uma")
+            .lastName("Unassigned")
+            .active(true)
+            .roles(new HashSet<>(Set.of(empRole)))
+            .build());
+
+        superAdminToken = login("super.fictional@example.test", "SuperPass#2026!");
+        unassignedEmpToken = login("unassigned.emp@example.test", "EmpPass#2026!");
+    }
+
+    private String login(String email, String password) throws Exception {
+        MvcResult res = mockMvc.perform(post("/api/v1/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("email", email, "password", password))))
+            .andExpect(status().isOk())
+            .andReturn();
+        return objectMapper.readTree(res.getResponse().getContentAsString()).get("token").asText();
+    }
+
+    @Test
+    void superAdminCreatesWorksitesAndHrWhileHrIsScopedToOwnWorksiteAndEmployeeRole() throws Exception {
+        // Invalid coordinates rejected
+        mockMvc.perform(post("/api/v1/super-admin/worksites")
+                .header("Authorization", "Bearer " + superAdminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                    "name", "Invalid Site",
+                    "latitude", 95.0,
+                    "longitude", 104.9
+                ))))
+            .andExpect(status().isBadRequest());
+
+        // Super Admin creates two fictional worksites
+        MvcResult siteARes = mockMvc.perform(post("/api/v1/super-admin/worksites")
+                .header("Authorization", "Bearer " + superAdminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                    "name", "Riverside Campus",
+                    "latitude", 11.5564,
+                    "longitude", 104.9282,
+                    "geofenceRadiusMeters", 100.0
+                ))))
+            .andExpect(status().isOk())
+            .andReturn();
+        long siteAId = objectMapper.readTree(siteARes.getResponse().getContentAsString()).get("id").asLong();
+
+        MvcResult siteBRes = mockMvc.perform(post("/api/v1/super-admin/worksites")
+                .header("Authorization", "Bearer " + superAdminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                    "name", "Harbor Annex",
+                    "latitude", 11.5700,
+                    "longitude", 104.9400,
+                    "geofenceRadiusMeters", 100.0
+                ))))
+            .andExpect(status().isOk())
+            .andReturn();
+        long siteBId = objectMapper.readTree(siteBRes.getResponse().getContentAsString()).get("id").asLong();
+
+        // Super Admin creates HR Admin assigned to Riverside Campus
+        mockMvc.perform(post("/api/v1/super-admin/hr-admins")
+                .header("Authorization", "Bearer " + superAdminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                    "firstName", "Hana",
+                    "lastName", "Hr",
+                    "email", "hana.hr@example.test",
+                    "password", "HanaHr#2026!",
+                    "worksiteId", siteAId
+                ))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.worksite.name").value("Riverside Campus"));
+
+        String hrToken = login("hana.hr@example.test", "HanaHr#2026!");
+
+        // HR Admin cannot access Super Admin endpoints
+        mockMvc.perform(get("/api/v1/super-admin/worksites")
+                .header("Authorization", "Bearer " + hrToken))
+            .andExpect(status().isForbidden());
+
+        // HR Admin creates normal employee -> automatically assigned to Riverside Campus
+        mockMvc.perform(post("/api/v1/admin/users")
+                .header("Authorization", "Bearer " + hrToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                    "firstName", "Tariq",
+                    "lastName", "Employee",
+                    "email", "tariq.emp@example.test",
+                    "password", "Tariq#2026!",
+                    "role", "ROLE_EMPLOYEE"
+                ))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.worksite.id").value(siteAId))
+            .andExpect(jsonPath("$.worksite.name").value("Riverside Campus"));
+
+        // HR Admin CANNOT create another HR Admin or Super Admin
+        mockMvc.perform(post("/api/v1/admin/users")
+                .header("Authorization", "Bearer " + hrToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                    "firstName", "Bad",
+                    "lastName", "Escalation",
+                    "email", "bad.hr@example.test",
+                    "password", "BadHr#2026!",
+                    "role", "ROLE_HR_ADMIN"
+                ))))
+            .andExpect(status().isForbidden());
+
+        // HR Admin CANNOT create employee at another site (Harbor Annex)
+        mockMvc.perform(post("/api/v1/admin/users")
+                .header("Authorization", "Bearer " + hrToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                    "firstName", "Cross",
+                    "lastName", "Site",
+                    "email", "cross.site@example.test",
+                    "password", "Cross#2026!",
+                    "role", "ROLE_EMPLOYEE",
+                    "worksiteId", siteBId
+                ))))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void unassignedEmployeeReceivesClearMessageAndSuperAdminCanAssignWorksite() throws Exception {
+        // Unassigned employee sees clear notice on /auth/me
+        mockMvc.perform(get("/api/v1/auth/me")
+                .header("Authorization", "Bearer " + unassignedEmpToken))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.worksiteAssigned").value(false))
+            .andExpect(jsonPath("$.worksiteNotice").value(org.hamcrest.Matchers.containsString("not assigned to a worksite")));
+
+        // Unassigned employee check-in rejected with clear message
+        mockMvc.perform(post("/api/v1/employee/attendance/clock-in")
+                .header("Authorization", "Bearer " + unassignedEmpToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                    "latitude", 11.5564,
+                    "longitude", 104.9282,
+                    "accuracyMeters", 10.0,
+                    "capturedAt", Instant.now().toString()
+                ))))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("not assigned to a worksite")));
+
+        // Super Admin creates a worksite, lists unassigned users, and assigns Uma
+        MvcResult siteRes = mockMvc.perform(post("/api/v1/super-admin/worksites")
+                .header("Authorization", "Bearer " + superAdminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                    "name", "North Hub",
+                    "latitude", 11.5564,
+                    "longitude", 104.9282
+                ))))
+            .andExpect(status().isOk())
+            .andReturn();
+        long siteId = objectMapper.readTree(siteRes.getResponse().getContentAsString()).get("id").asLong();
+
+        String unassignedJson = mockMvc.perform(get("/api/v1/super-admin/users/unassigned")
+                .header("Authorization", "Bearer " + superAdminToken))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        JsonNode list = objectMapper.readTree(unassignedJson);
+        assertThat(list.toString()).contains("unassigned.emp@example.test");
+
+        mockMvc.perform(put("/api/v1/super-admin/users/" + unassignedEmp.getId() + "/worksite")
+                .header("Authorization", "Bearer " + superAdminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("worksiteId", siteId))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.worksite.name").value("North Hub"));
+    }
+}

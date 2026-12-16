@@ -16,6 +16,7 @@ public class UserSummaryResponse {
     private String lastName;
     private String department;
     private String position;
+    private WorksiteSummaryResponse worksite;
 
     public static UserSummaryResponse from(User user) {
         if (user == null) {
@@ -29,6 +30,7 @@ public class UserSummaryResponse {
             .lastName(user.getLastName())
             .department(user.getDepartment())
             .position(user.getPosition())
+            .worksite(WorksiteSummaryResponse.from(user.getWorksite()))
             .build();
     }
 }

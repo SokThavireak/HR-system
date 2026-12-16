@@ -23,6 +23,13 @@ public class AttendanceResponse {
     private Integer lateMinutes;
     private String clockInNote;
     private String clockOutNote;
+    private Long checkInWorksiteId;
+    private String checkInWorksiteName;
+    private Double checkInDistanceMeters;
+    private Long checkOutWorksiteId;
+    private String checkOutWorksiteName;
+    private Double checkOutDistanceMeters;
+    private String source;
 
     public static AttendanceResponse from(Attendance a) {
         if (a == null) {
@@ -40,6 +47,13 @@ public class AttendanceResponse {
             .lateMinutes(a.getLateMinutes())
             .clockInNote(a.getClockInNote())
             .clockOutNote(a.getClockOutNote())
+            .checkInWorksiteId(a.getCheckInWorksiteId())
+            .checkInWorksiteName(a.getCheckInWorksiteName())
+            .checkInDistanceMeters(a.getCheckInDistanceMeters())
+            .checkOutWorksiteId(a.getCheckOutWorksiteId())
+            .checkOutWorksiteName(a.getCheckOutWorksiteName())
+            .checkOutDistanceMeters(a.getCheckOutDistanceMeters())
+            .source(a.getSource())
             .build();
     }
 }

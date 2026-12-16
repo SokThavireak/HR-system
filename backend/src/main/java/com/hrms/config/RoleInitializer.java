@@ -25,6 +25,7 @@ public class RoleInitializer implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
+        ensureRole(RoleName.ROLE_SUPER_ADMIN, "Super Administrator with worksite and HR provisioning access");
         ensureRole(RoleName.ROLE_EMPLOYEE, "Standard employee role");
         ensureRole(RoleName.ROLE_HR_ADMIN, "HR Administrator with full access");
         ensureRole(RoleName.ROLE_HR_VIEWER, "HR Viewer with read-only access");

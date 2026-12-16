@@ -1,10 +1,14 @@
 package com.hrms.repository;
 
 import com.hrms.entity.User;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
 import java.util.List;
 import java.util.Optional;
 
@@ -14,6 +18,14 @@ public interface UserRepository extends JpaRepository<User, Long> {
     long countByActiveTrue();
     Page<User> findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCaseOrEmailContainingIgnoreCase(
         String first, String last, String email, Pageable pageable);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT u FROM User u WHERE u.id = :id")
+    Optional<User> findByIdForUpdate(@Param("id") Long id);
+
+    List<User> findByWorksiteIsNullOrderByCreatedAtDesc();
+
+    Page<User> findByWorksiteId(Long worksiteId, Pageable pageable);
 
     @Query("SELECT MAX(u.employeeId) FROM User u WHERE u.employeeId IS NOT NULL AND u.employeeId < '800000'")
     String findMaxEmployeeId();

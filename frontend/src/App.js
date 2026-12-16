@@ -3,6 +3,8 @@ import LoginPage from './pages/LoginPage';
 import AdminDashboard from './pages/AdminDashboard';
 import EmployeeDashboard from './pages/EmployeeDashboard';
 import RestrictedViewerPage from './pages/RestrictedViewerPage';
+import SuperAdminDashboard from './pages/SuperAdminDashboard';
+import TelegramMiniAppPage from './pages/TelegramMiniAppPage';
 import LoadingPage from './components/ui/loading-page';
 import ProtectedRoute from './components/ProtectedRoute';
 import { authService } from './services/authService';
@@ -67,6 +69,14 @@ export default function App() {
     }
   }, []);
 
+  const isTelegramMiniAppRoute =
+    typeof window !== 'undefined' &&
+    (window.location.pathname.startsWith('/telegram') || window.location.pathname.startsWith('/mini-app'));
+
+  if (isTelegramMiniAppRoute) {
+    return <TelegramMiniAppPage />;
+  }
+
   if (loading) return (
     <div className="flex h-screen items-center justify-center bg-background">
       <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10">
@@ -98,10 +108,19 @@ export default function App() {
   );
 
   const roles = normalizeRoles(user.roles);
-  const isHrAdmin = roles.includes('ROLE_HR_ADMIN');
-  const isHrViewer = !isHrAdmin && roles.includes('ROLE_HR_VIEWER');
-  const isEmployee = !isHrAdmin && !isHrViewer && roles.includes('ROLE_EMPLOYEE');
+  const isSuperAdmin = roles.includes('ROLE_SUPER_ADMIN');
+  const isHrAdmin = !isSuperAdmin && roles.includes('ROLE_HR_ADMIN');
+  const isHrViewer = !isSuperAdmin && !isHrAdmin && roles.includes('ROLE_HR_VIEWER');
+  const isEmployee = !isSuperAdmin && !isHrAdmin && !isHrViewer && roles.includes('ROLE_EMPLOYEE');
   const sessionKey = `${user.id || user.email || 'user'}-${roles.join(',')}`;
+
+  if (isSuperAdmin) {
+    return (
+      <ProtectedRoute user={user} allowedRoles={['ROLE_SUPER_ADMIN']} onLogout={handleLogout}>
+        <SuperAdminDashboard key={sessionKey} user={user} onLogout={handleLogout} />
+      </ProtectedRoute>
+    );
+  }
 
   if (isHrAdmin) {
     return (

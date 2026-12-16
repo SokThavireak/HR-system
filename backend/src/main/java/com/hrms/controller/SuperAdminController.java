@@ -1,0 +1,221 @@
+package com.hrms.controller;
+
+import com.hrms.dto.AdminUserResponse;
+import com.hrms.dto.WorksiteResponse;
+import com.hrms.entity.Role;
+import com.hrms.entity.User;
+import com.hrms.entity.Worksite;
+import com.hrms.repository.RoleRepository;
+import com.hrms.repository.UserRepository;
+import com.hrms.repository.WorksiteRepository;
+import com.hrms.service.ActivityLogService;
+import lombok.Data;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.util.StringUtils;
+import org.springframework.web.bind.annotation.*;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+@RestController
+@RequestMapping("/api/v1/super-admin")
+@PreAuthorize("hasRole('SUPER_ADMIN')")
+@RequiredArgsConstructor
+public class SuperAdminController {
+
+    private final WorksiteRepository worksiteRepo;
+    private final UserRepository userRepo;
+    private final RoleRepository roleRepo;
+    private final PasswordEncoder passwordEncoder;
+    private final ActivityLogService activityLogService;
+
+    @GetMapping("/worksites")
+    public ResponseEntity<List<WorksiteResponse>> listWorksites() {
+        return ResponseEntity.ok(
+            worksiteRepo.findAllByOrderByNameAsc().stream()
+                .map(WorksiteResponse::from)
+                .collect(Collectors.toList()));
+    }
+
+    @PostMapping("/worksites")
+    public ResponseEntity<WorksiteResponse> createWorksite(@RequestBody WorksiteRequest req) {
+        validateWorksiteRequest(req);
+        String cleanName = req.getName().trim();
+        if (worksiteRepo.existsByNameIgnoreCase(cleanName)) {
+            throw new RuntimeException("Worksite already exists: " + cleanName);
+        }
+        double radius = req.getGeofenceRadiusMeters() != null ? req.getGeofenceRadiusMeters() : 100.0;
+        if (!Double.isFinite(radius) || radius <= 0.0 || radius > 100.0) {
+            throw new IllegalArgumentException("geofenceRadiusMeters must be > 0 and <= 100.0 metres");
+        }
+
+        Worksite site = Worksite.builder()
+            .name(cleanName)
+            .latitude(req.getLatitude())
+            .longitude(req.getLongitude())
+            .geofenceRadiusMeters(radius)
+            .active(true)
+            .build();
+        Worksite saved = worksiteRepo.save(site);
+        activityLogService.log("Worksite " + saved.getName() + " created", "WORKSITE");
+        return ResponseEntity.ok(WorksiteResponse.from(saved));
+    }
+
+    @PutMapping("/worksites/{id}")
+    public ResponseEntity<WorksiteResponse> updateWorksite(@PathVariable Long id, @RequestBody WorksiteRequest req) {
+        Worksite site = worksiteRepo.findById(id)
+            .orElseThrow(() -> new RuntimeException("Worksite not found"));
+        if (StringUtils.hasText(req.getName())) {
+            String cleanName = req.getName().trim();
+            worksiteRepo.findByNameIgnoreCase(cleanName)
+                .filter(existing -> !existing.getId().equals(id))
+                .ifPresent(existing -> { throw new RuntimeException("Worksite already exists: " + cleanName); });
+            site.setName(cleanName);
+        }
+        if (req.getLatitude() != null || req.getLongitude() != null) {
+            Double lat = req.getLatitude() != null ? req.getLatitude() : site.getLatitude();
+            Double lng = req.getLongitude() != null ? req.getLongitude() : site.getLongitude();
+            validateCoordinates(lat, lng);
+            site.setLatitude(lat);
+            site.setLongitude(lng);
+        }
+        if (req.getGeofenceRadiusMeters() != null) {
+            double radius = req.getGeofenceRadiusMeters();
+            if (!Double.isFinite(radius) || radius <= 0.0 || radius > 100.0) {
+                throw new IllegalArgumentException("geofenceRadiusMeters must be > 0 and <= 100.0 metres");
+            }
+            site.setGeofenceRadiusMeters(radius);
+        }
+        if (req.getActive() != null) {
+            site.setActive(req.getActive());
+        }
+        Worksite saved = worksiteRepo.save(site);
+        activityLogService.log("Worksite " + saved.getName() + " updated", "WORKSITE");
+        return ResponseEntity.ok(WorksiteResponse.from(saved));
+    }
+
+    @PostMapping("/hr-admins")
+    public ResponseEntity<AdminUserResponse> createHrAdmin(@RequestBody CreateHrAdminRequest req) {
+        if (!StringUtils.hasText(req.getEmail()) || !StringUtils.hasText(req.getPassword())
+                || !StringUtils.hasText(req.getFirstName()) || !StringUtils.hasText(req.getLastName())) {
+            throw new IllegalArgumentException("email, password, firstName, and lastName are required");
+        }
+        if (req.getWorksiteId() == null) {
+            throw new IllegalArgumentException("worksiteId is required when creating an HR account");
+        }
+        String normalizedEmail = req.getEmail().trim().toLowerCase();
+        if (userRepo.existsByEmail(normalizedEmail)) {
+            throw new RuntimeException("Email already exists");
+        }
+        Worksite site = worksiteRepo.findById(req.getWorksiteId())
+            .orElseThrow(() -> new RuntimeException("Worksite not found"));
+        if (!Boolean.TRUE.equals(site.getActive())) {
+            throw new IllegalArgumentException("Cannot assign HR account to an inactive worksite");
+        }
+        Role hrRole = roleRepo.findByName(Role.RoleName.ROLE_HR_ADMIN)
+            .orElseThrow(() -> new IllegalStateException("ROLE_HR_ADMIN not initialized"));
+
+        User hr = User.builder()
+            .employeeId(req.getEmployeeId())
+            .email(normalizedEmail)
+            .password(passwordEncoder.encode(req.getPassword()))
+            .firstName(req.getFirstName().trim())
+            .lastName(req.getLastName().trim())
+            .phone(req.getPhone())
+            .department(StringUtils.hasText(req.getDepartment()) ? req.getDepartment().trim() : "Human Resources")
+            .position(StringUtils.hasText(req.getPosition()) ? req.getPosition().trim() : "HR Administrator")
+            .baseSalary(req.getBaseSalary() != null ? new BigDecimal(req.getBaseSalary()) : null)
+            .hireDate(req.getHireDate())
+            .active(true)
+            .worksite(site)
+            .roles(new HashSet<>(Set.of(hrRole)))
+            .build();
+        User saved = userRepo.save(hr);
+        activityLogService.log("HR account created for " + saved.getFirstName() + " " + saved.getLastName()
+            + " at worksite " + site.getName(), "USER");
+        return ResponseEntity.ok(AdminUserResponse.from(saved));
+    }
+
+    @GetMapping("/users/unassigned")
+    public ResponseEntity<List<AdminUserResponse>> listUnassignedUsers() {
+        return ResponseEntity.ok(
+            userRepo.findByWorksiteIsNullOrderByCreatedAtDesc().stream()
+                .map(AdminUserResponse::from)
+                .collect(Collectors.toList()));
+    }
+
+    @PutMapping("/users/{userId}/worksite")
+    public ResponseEntity<AdminUserResponse> assignUserWorksite(@PathVariable Long userId,
+                                                                @RequestBody AssignWorksiteRequest req) {
+        if (req.getWorksiteId() == null) {
+            throw new IllegalArgumentException("worksiteId is required");
+        }
+        User user = userRepo.findById(userId)
+            .orElseThrow(() -> new RuntimeException("User not found"));
+        Worksite site = worksiteRepo.findById(req.getWorksiteId())
+            .orElseThrow(() -> new RuntimeException("Worksite not found"));
+        if (!Boolean.TRUE.equals(site.getActive())) {
+            throw new IllegalArgumentException("Cannot assign user to an inactive worksite");
+        }
+        user.setWorksite(site);
+        User saved = userRepo.save(user);
+        activityLogService.log("Assigned " + saved.getFirstName() + " " + saved.getLastName()
+            + " to worksite " + site.getName(), "WORKSITE");
+        return ResponseEntity.ok(AdminUserResponse.from(saved));
+    }
+
+    private void validateWorksiteRequest(WorksiteRequest req) {
+        if (req == null || !StringUtils.hasText(req.getName())) {
+            throw new IllegalArgumentException("Worksite name is required");
+        }
+        validateCoordinates(req.getLatitude(), req.getLongitude());
+    }
+
+    private void validateCoordinates(Double lat, Double lng) {
+        if (lat == null || lng == null || !Double.isFinite(lat) || !Double.isFinite(lng)) {
+            throw new IllegalArgumentException("Valid finite latitude and longitude are required");
+        }
+        if (lat < -90.0 || lat > 90.0) {
+            throw new IllegalArgumentException("Latitude must be between -90 and 90");
+        }
+        if (lng < -180.0 || lng > 180.0) {
+            throw new IllegalArgumentException("Longitude must be between -180 and 180");
+        }
+    }
+
+    @Data
+    public static class WorksiteRequest {
+        private String name;
+        private Double latitude;
+        private Double longitude;
+        private Double geofenceRadiusMeters;
+        private Boolean active;
+    }
+
+    @Data
+    public static class CreateHrAdminRequest {
+        private String employeeId;
+        private String email;
+        private String password;
+        private String firstName;
+        private String lastName;
+        private String phone;
+        private String department;
+        private String position;
+        private String baseSalary;
+        private LocalDate hireDate;
+        private Long worksiteId;
+    }
+
+    @Data
+    public static class AssignWorksiteRequest {
+        private Long worksiteId;
+    }
+}

@@ -42,6 +42,7 @@ public class AdminUserResponse {
     private Integer specialLeaveUsed;
     private Boolean unusedIlPaid;
     private Set<String> roles;
+    private WorksiteSummaryResponse worksite;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
@@ -74,6 +75,7 @@ public class AdminUserResponse {
             .roles(user.getRoles().stream()
                 .map(r -> r.getName().name())
                 .collect(Collectors.toSet()))
+            .worksite(WorksiteSummaryResponse.from(user.getWorksite()))
             .createdAt(user.getCreatedAt())
             .updatedAt(user.getUpdatedAt())
             .build();

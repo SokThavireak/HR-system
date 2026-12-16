@@ -54,6 +54,8 @@ public class SecurityConfig {
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/register").permitAll()
+                .requestMatchers("/api/v1/telegram/webhook", "/api/v1/telegram/mini-app/**").permitAll()
+                .requestMatchers("/api/v1/super-admin/**").hasRole("SUPER_ADMIN")
                 .requestMatchers("/api/v1/admin/**", "/api/v1/activity/**").hasRole("HR_ADMIN")
                 .requestMatchers("/api/v1/employee/**", "/api/v1/auth/me").authenticated()
                 .anyRequest().authenticated()
