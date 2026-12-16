@@ -1,7 +1,10 @@
-package com.hrms;
+package com.hrms.config;
 
-import com.hrms.config.AppJwtProperties;
-import com.hrms.config.StartupConfigValidator;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HexFormat;
+import java.util.UUID;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
 
@@ -25,14 +28,17 @@ class F05StartupConfigTest {
     }
 
     @Test
-    void failsWhenRetiredDefaultJwtSecretIsUsed() {
+    void failsWhenRetiredDefaultJwtSecretIsUsed() throws Exception {
+        String retired = UUID.randomUUID().toString();
+        String fingerprint = HexFormat.of().formatHex(
+            MessageDigest.getInstance("SHA-256").digest(retired.getBytes(StandardCharsets.UTF_8)));
         MockEnvironment env = new MockEnvironment()
             .withProperty("spring.datasource.url", "jdbc:postgresql://localhost:5432/disposable_db")
             .withProperty("spring.datasource.username", "disposable_user")
             .withProperty("spring.datasource.password", "disposable_pass")
-            .withProperty("app.jwt.secret", "hrms-demo-secret-key-must-be-at-least-256-bits-long-for-hs256-algorithm-ok");
+            .withProperty("app.jwt.secret", retired);
 
-        StartupConfigValidator validator = new StartupConfigValidator();
+        StartupConfigValidator validator = new StartupConfigValidator(fingerprint);
         validator.setEnvironment(env);
 
         assertThatThrownBy(() -> validator.postProcessBeanFactory(null))
@@ -72,8 +78,9 @@ class F05StartupConfigTest {
         assertThatCode(() -> validator.postProcessBeanFactory(null)).doesNotThrowAnyException();
 
         AppJwtProperties props = new AppJwtProperties();
-        props.setSecret("super-sensitive-signing-key-never-log-me-0123456789");
-        assertThat(props.toString()).doesNotContain("super-sensitive-signing-key");
+        String sensitive = UUID.randomUUID().toString();
+        props.setSecret(sensitive);
+        assertThat(props.toString()).doesNotContain(sensitive);
         assertThat(props.toString()).contains("[REDACTED]");
     }
 }

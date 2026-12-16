@@ -14,10 +14,7 @@
  *      - JDBC URL: jdbc:h2:mem:hrmsdb
  *      - Run this script
  *
- * Default login credentials (from DataSeeder):
- *   Admin:  admin@hrms.com  / admin123
- *   Employee: john@hrms.com / john123
- *   Employee: jane@hrms.com / jane123
+ * Imported accounts are disabled. Provision individual credentials before activation.
  * ================================================================
  */
 
@@ -28,11 +25,11 @@ INSERT INTO roles (name, description) VALUES
     ('ROLE_HR_VIEWER', 'HR Viewer');
 
 /* ── USERS ───────────────────────────────────────────────────── */
--- Passwords are BCrypt-encoded 'admin123', 'john123', 'jane123'
+-- Disabled fixtures have no usable password.
 INSERT INTO users (email, password, first_name, last_name, phone, department, position, base_salary, hire_date, active, created_at, updated_at) VALUES
-    ('admin@hrms.com', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'Sarah', 'Johnson', '+1-555-0100', 'Human Resources', 'HR Director', 8500.00, '2022-01-15', TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-    ('john@hrms.com',  '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'John', 'Doe',      '+1-555-0101', 'Engineering', 'Software Engineer', 5500.00, '2023-03-01', TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-    ('jane@hrms.com',  '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'Jane', 'Smith',    '+1-555-0102', 'Marketing', 'Marketing Manager', 6000.00, '2023-06-15', TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+    ('admin@hrms.com', '!DISABLED!', 'Sarah', 'Johnson', '+1-555-0100', 'Human Resources', 'HR Director', 8500.00, '2022-01-15', FALSE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('john@hrms.com',  '!DISABLED!', 'John', 'Doe',      '+1-555-0101', 'Engineering', 'Software Engineer', 5500.00, '2023-03-01', FALSE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('jane@hrms.com',  '!DISABLED!', 'Jane', 'Smith',    '+1-555-0102', 'Marketing', 'Marketing Manager', 6000.00, '2023-06-15', FALSE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 /* ── USER ROLES ──────────────────────────────────────────────── */
 INSERT INTO user_roles (user_id, role_id) VALUES

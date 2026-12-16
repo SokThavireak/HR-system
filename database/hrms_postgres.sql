@@ -10,10 +10,7 @@
  * Import:
  *   psql -U postgres -d hr_system -f hrms_postgres.sql
  *
- * Default login:
- *   Admin:    admin@hrms.local  / changeme
- *   Employee: jane@hrms.local   / changeme
- *   Employee: john@hrms.local   / changeme
+ * Imported accounts are disabled. Provision individual credentials before activation.
  * ================================================================
  */
 
@@ -26,13 +23,13 @@ INSERT INTO roles (name, description) VALUES
     ('ROLE_HR_VIEWER',  'HR Viewer with read-only access')
 ON CONFLICT (name) DO NOTHING;
 
--- Users (password = 'changeme' bcrypt hash for all)
+-- Disabled fixtures have no usable password.
 INSERT INTO users (email, password, first_name, last_name, phone, department, position, base_salary, hire_date, active, created_at, updated_at) VALUES
-    ('admin@hrms.local',  '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa', 'Admin',   'System',  '+1-000-000-0000', 'HR',        'HR Administrator', 90000, '2024-01-01', TRUE, NOW(), NOW()),
-    ('jane@hrms.local',   '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa', 'Jane',    'Doe',     '+1-111-111-1111', 'Engineering', 'Software Engineer', 75000, '2024-03-15', TRUE, NOW(), NOW()),
-    ('john@hrms.local',   '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa', 'John',    'Smith',   '+1-222-222-2222', 'Marketing',    'Marketing Lead',   68000, '2024-06-01', TRUE, NOW(), NOW()),
-    ('alice@hrms.local',  '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa', 'Alice',   'Nguyen',  '+1-333-333-3333', 'Finance',      'Accountant',       62000, '2024-08-10', TRUE, NOW(), NOW()),
-    ('bob@hrms.local',    '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa', 'Bob',     'Kim',     '+1-444-444-4444', 'Engineering', 'QA Engineer',      70000, '2025-01-20', TRUE, NOW(), NOW());
+    ('admin@hrms.local',  '!DISABLED!', 'Admin',   'System',  '+1-000-000-0000', 'HR',        'HR Administrator', 90000, '2024-01-01', FALSE, NOW(), NOW()),
+    ('jane@hrms.local',   '!DISABLED!', 'Jane',    'Doe',     '+1-111-111-1111', 'Engineering', 'Software Engineer', 75000, '2024-03-15', FALSE, NOW(), NOW()),
+    ('john@hrms.local',   '!DISABLED!', 'John',    'Smith',   '+1-222-222-2222', 'Marketing',    'Marketing Lead',   68000, '2024-06-01', FALSE, NOW(), NOW()),
+    ('alice@hrms.local',  '!DISABLED!', 'Alice',   'Nguyen',  '+1-333-333-3333', 'Finance',      'Accountant',       62000, '2024-08-10', FALSE, NOW(), NOW()),
+    ('bob@hrms.local',    '!DISABLED!', 'Bob',     'Kim',     '+1-444-444-4444', 'Engineering', 'QA Engineer',      70000, '2025-01-20', FALSE, NOW(), NOW());
 
 -- User roles
 INSERT INTO user_roles (user_id, role_id) VALUES

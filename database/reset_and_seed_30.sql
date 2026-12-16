@@ -36,52 +36,52 @@ ALTER SEQUENCE users_id_seq RESTART WITH 2;
 -- ── 2. Insert 30 employees ─────────────────────────────────────
 INSERT INTO users (email, password, first_name, last_name, phone, department, position, base_salary, hire_date, active, created_at, updated_at) VALUES
   -- Engineering (6)
-  ('sophia.chen@hrms.local',   '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','Sophia',   'Chen',     '+1-555-0201','Engineering','Senior Software Engineer',95000,'2023-01-09',TRUE,NOW(),NOW()),
-  ('marcus.johnson@hrms.local','$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','Marcus',   'Johnson',  '+1-555-0202','Engineering','Software Engineer',75000,'2023-04-17',TRUE,NOW(),NOW()),
-  ('priya.patel@hrms.local',   '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','Priya',    'Patel',    '+1-555-0203','Engineering','DevOps Engineer',82000,'2023-07-24',TRUE,NOW(),NOW()),
-  ('david.kim@hrms.local',     '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','David',    'Kim',      '+1-555-0204','Engineering','Frontend Developer',70000,'2024-01-15',TRUE,NOW(),NOW()),
-  ('aisha.ahmed@hrms.local',   '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','Aisha',    'Ahmed',    '+1-555-0205','Engineering','Backend Developer',73000,'2024-02-20',TRUE,NOW(),NOW()),
-  ('carlos.reyes@hrms.local',  '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','Carlos',   'Reyes',    '+1-555-0206','Engineering','QA Lead',78000,'2023-09-05',TRUE,NOW(),NOW()),
+  ('sophia.chen@hrms.local',   '!DISABLED!','Sophia',   'Chen',     '+1-555-0201','Engineering','Senior Software Engineer',95000,'2023-01-09',FALSE,NOW(),NOW()),
+  ('marcus.johnson@hrms.local','!DISABLED!','Marcus',   'Johnson',  '+1-555-0202','Engineering','Software Engineer',75000,'2023-04-17',FALSE,NOW(),NOW()),
+  ('priya.patel@hrms.local',   '!DISABLED!','Priya',    'Patel',    '+1-555-0203','Engineering','DevOps Engineer',82000,'2023-07-24',FALSE,NOW(),NOW()),
+  ('david.kim@hrms.local',     '!DISABLED!','David',    'Kim',      '+1-555-0204','Engineering','Frontend Developer',70000,'2024-01-15',FALSE,NOW(),NOW()),
+  ('aisha.ahmed@hrms.local',   '!DISABLED!','Aisha',    'Ahmed',    '+1-555-0205','Engineering','Backend Developer',73000,'2024-02-20',FALSE,NOW(),NOW()),
+  ('carlos.reyes@hrms.local',  '!DISABLED!','Carlos',   'Reyes',    '+1-555-0206','Engineering','QA Lead',78000,'2023-09-05',FALSE,NOW(),NOW()),
 
   -- Marketing (4)
-  ('emily.wang@hrms.local',    '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','Emily',    'Wang',     '+1-555-0207','Marketing','Marketing Manager',80000,'2022-11-01',TRUE,NOW(),NOW()),
-  ('james.martin@hrms.local',  '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','James',    'Martin',   '+1-555-0208','Marketing','Content Strategist',60000,'2023-06-12',TRUE,NOW(),NOW()),
-  ('olga.smirnova@hrms.local', '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','Olga',     'Smirnova', '+1-555-0209','Marketing','SEO Specialist',55000,'2024-03-01',TRUE,NOW(),NOW()),
-  ('raj.gupta@hrms.local',     '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','Raj',      'Gupta',    '+1-555-0210','Marketing','Social Media Manager',58000,'2024-05-20',TRUE,NOW(),NOW()),
+  ('emily.wang@hrms.local',    '!DISABLED!','Emily',    'Wang',     '+1-555-0207','Marketing','Marketing Manager',80000,'2022-11-01',FALSE,NOW(),NOW()),
+  ('james.martin@hrms.local',  '!DISABLED!','James',    'Martin',   '+1-555-0208','Marketing','Content Strategist',60000,'2023-06-12',FALSE,NOW(),NOW()),
+  ('olga.smirnova@hrms.local', '!DISABLED!','Olga',     'Smirnova', '+1-555-0209','Marketing','SEO Specialist',55000,'2024-03-01',FALSE,NOW(),NOW()),
+  ('raj.gupta@hrms.local',     '!DISABLED!','Raj',      'Gupta',    '+1-555-0210','Marketing','Social Media Manager',58000,'2024-05-20',FALSE,NOW(),NOW()),
 
   -- Finance (3)
-  ('lisa.thompson@hrms.local', '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','Lisa',     'Thompson', '+1-555-0211','Finance','Finance Manager',88000,'2022-06-15',TRUE,NOW(),NOW()),
-  ('mohammed.ali@hrms.local',  '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','Mohammed', 'Ali',      '+1-555-0212','Finance','Senior Accountant',68000,'2023-02-10',TRUE,NOW(),NOW()),
-  ('fatima.hassan@hrms.local', '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','Fatima',   'Hassan',   '+1-555-0213','Finance','Financial Analyst',62000,'2024-04-01',TRUE,NOW(),NOW()),
+  ('lisa.thompson@hrms.local', '!DISABLED!','Lisa',     'Thompson', '+1-555-0211','Finance','Finance Manager',88000,'2022-06-15',FALSE,NOW(),NOW()),
+  ('mohammed.ali@hrms.local',  '!DISABLED!','Mohammed', 'Ali',      '+1-555-0212','Finance','Senior Accountant',68000,'2023-02-10',FALSE,NOW(),NOW()),
+  ('fatima.hassan@hrms.local', '!DISABLED!','Fatima',   'Hassan',   '+1-555-0213','Finance','Financial Analyst',62000,'2024-04-01',FALSE,NOW(),NOW()),
 
   -- Human Resources (3)
-  ('anna.mueller@hrms.local',  '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','Anna',     'Mueller',  '+1-555-0214','Human Resources','HR Manager',78000,'2022-08-20',TRUE,NOW(),NOW()),
-  ('kevin.brown@hrms.local',   '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','Kevin',    'Brown',    '+1-555-0215','Human Resources','Recruiter',55000,'2023-11-15',TRUE,NOW(),NOW()),
-  ('nguyen.tran@hrms.local',   '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','Nguyen',   'Tran',     '+1-555-0216','Human Resources','HR Coordinator',50000,'2024-06-10',TRUE,NOW(),NOW()),
+  ('anna.mueller@hrms.local',  '!DISABLED!','Anna',     'Mueller',  '+1-555-0214','Human Resources','HR Manager',78000,'2022-08-20',FALSE,NOW(),NOW()),
+  ('kevin.brown@hrms.local',   '!DISABLED!','Kevin',    'Brown',    '+1-555-0215','Human Resources','Recruiter',55000,'2023-11-15',FALSE,NOW(),NOW()),
+  ('nguyen.tran@hrms.local',   '!DISABLED!','Nguyen',   'Tran',     '+1-555-0216','Human Resources','HR Coordinator',50000,'2024-06-10',FALSE,NOW(),NOW()),
 
   -- Sales (4)
-  ('robert.wilson@hrms.local', '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','Robert',   'Wilson',   '+1-555-0217','Sales','Sales Director',92000,'2022-03-01',TRUE,NOW(),NOW()),
-  ('sara.dupont@hrms.local',   '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','Sara',     'Dupont',   '+1-555-0218','Sales','Account Executive',65000,'2023-05-15',TRUE,NOW(),NOW()),
-  ('daniel.lee@hrms.local',    '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','Daniel',   'Lee',      '+1-555-0219','Sales','Sales Representative',52000,'2024-01-30',TRUE,NOW(),NOW()),
-  ('mei.lin@hrms.local',       '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','Mei',      'Lin',      '+1-555-0220','Sales','Business Development Rep',56000,'2024-07-01',TRUE,NOW(),NOW()),
+  ('robert.wilson@hrms.local', '!DISABLED!','Robert',   'Wilson',   '+1-555-0217','Sales','Sales Director',92000,'2022-03-01',FALSE,NOW(),NOW()),
+  ('sara.dupont@hrms.local',   '!DISABLED!','Sara',     'Dupont',   '+1-555-0218','Sales','Account Executive',65000,'2023-05-15',FALSE,NOW(),NOW()),
+  ('daniel.lee@hrms.local',    '!DISABLED!','Daniel',   'Lee',      '+1-555-0219','Sales','Sales Representative',52000,'2024-01-30',FALSE,NOW(),NOW()),
+  ('mei.lin@hrms.local',       '!DISABLED!','Mei',      'Lin',      '+1-555-0220','Sales','Business Development Rep',56000,'2024-07-01',FALSE,NOW(),NOW()),
 
   -- Operations (3)
-  ('peter.jones@hrms.local',   '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','Peter',    'Jones',    '+1-555-0221','Operations','Operations Manager',85000,'2022-09-10',TRUE,NOW(),NOW()),
-  ('linda.zhang@hrms.local',   '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','Linda',    'Zhang',    '+1-555-0222','Operations','Logistics Coordinator',58000,'2023-08-22',TRUE,NOW(),NOW()),
-  ('omar.farouk@hrms.local',   '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','Omar',     'Farouk',   '+1-555-0223','Operations','Supply Chain Analyst',61000,'2024-02-14',TRUE,NOW(),NOW()),
+  ('peter.jones@hrms.local',   '!DISABLED!','Peter',    'Jones',    '+1-555-0221','Operations','Operations Manager',85000,'2022-09-10',FALSE,NOW(),NOW()),
+  ('linda.zhang@hrms.local',   '!DISABLED!','Linda',    'Zhang',    '+1-555-0222','Operations','Logistics Coordinator',58000,'2023-08-22',FALSE,NOW(),NOW()),
+  ('omar.farouk@hrms.local',   '!DISABLED!','Omar',     'Farouk',   '+1-555-0223','Operations','Supply Chain Analyst',61000,'2024-02-14',FALSE,NOW(),NOW()),
 
   -- Design (3)
-  ('isabella.rossi@hrms.local','$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','Isabella', 'Rossi',    '+1-555-0224','Design','Lead UX Designer',82000,'2022-12-05',TRUE,NOW(),NOW()),
-  ('tom.harris@hrms.local',    '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','Tom',      'Harris',   '+1-555-0225','Design','UI Designer',67000,'2023-10-01',TRUE,NOW(),NOW()),
-  ('nadia.petrova@hrms.local', '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','Nadia',    'Petrova',  '+1-555-0226','Design','Graphic Designer',54000,'2024-04-20',TRUE,NOW(),NOW()),
+  ('isabella.rossi@hrms.local','!DISABLED!','Isabella', 'Rossi',    '+1-555-0224','Design','Lead UX Designer',82000,'2022-12-05',FALSE,NOW(),NOW()),
+  ('tom.harris@hrms.local',    '!DISABLED!','Tom',      'Harris',   '+1-555-0225','Design','UI Designer',67000,'2023-10-01',FALSE,NOW(),NOW()),
+  ('nadia.petrova@hrms.local', '!DISABLED!','Nadia',    'Petrova',  '+1-555-0226','Design','Graphic Designer',54000,'2024-04-20',FALSE,NOW(),NOW()),
 
   -- Legal (2)
-  ('william.scott@hrms.local', '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','William',  'Scott',    '+1-555-0227','Legal','General Counsel',105000,'2022-01-20',TRUE,NOW(),NOW()),
-  ('claire.dubois@hrms.local','$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','Claire',   'Dubois',   '+1-555-0228','Legal','Legal Analyst',65000,'2023-07-10',TRUE,NOW(),NOW()),
+  ('william.scott@hrms.local', '!DISABLED!','William',  'Scott',    '+1-555-0227','Legal','General Counsel',105000,'2022-01-20',FALSE,NOW(),NOW()),
+  ('claire.dubois@hrms.local','!DISABLED!','Claire',   'Dubois',   '+1-555-0228','Legal','Legal Analyst',65000,'2023-07-10',FALSE,NOW(),NOW()),
 
   -- Customer Support (2)
-  ('alex.morgan@hrms.local',   '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','Alex',     'Morgan',   '+1-555-0229','Customer Support','Support Manager',72000,'2023-03-20',TRUE,NOW(),NOW()),
-  ('jenny.adams@hrms.local',   '$2a$10$viqQvQ3EMWwfL/rUxbQJwugrQIuEyPf.Y3flZPNGFAHT.0a9LCTJa','Jenny',    'Adams',    '+1-555-0230','Customer Support','Support Specialist',48000,'2024-08-01',TRUE,NOW(),NOW());
+  ('alex.morgan@hrms.local',   '!DISABLED!','Alex',     'Morgan',   '+1-555-0229','Customer Support','Support Manager',72000,'2023-03-20',FALSE,NOW(),NOW()),
+  ('jenny.adams@hrms.local',   '!DISABLED!','Jenny',    'Adams',    '+1-555-0230','Customer Support','Support Specialist',48000,'2024-08-01',FALSE,NOW(),NOW());
 
 -- ── 3. Assign ROLE_EMPLOYEE to all new users ────────────────────
 INSERT INTO user_roles (user_id, role_id)

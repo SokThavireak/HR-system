@@ -12,7 +12,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
 import java.util.List;
+import java.util.UUID;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -25,6 +29,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class F03DemoStartupTest {
+
+    private static final String ADMIN_PASSWORD = UUID.randomUUID().toString();
+
+    @DynamicPropertySource
+    static void demoAccount(DynamicPropertyRegistry properties) {
+        properties.add("app.demo-seed.admin-password", () -> ADMIN_PASSWORD);
+    }
 
     @Autowired private RoleRepository roleRepo;
     @Autowired private UserRepository userRepo;
@@ -41,11 +52,12 @@ class F03DemoStartupTest {
         assertThat(users).isNotEmpty();
         assertThat(deptRepo.count()).isGreaterThan(0);
 
-        // No account uses the retired embedded passwords
-        for (User u : users) {
-            assertThat(passwordEncoder.matches("changeme", u.getPassword())).isFalse();
-            assertThat(passwordEncoder.matches("123456789", u.getPassword())).isFalse();
-        }
+        List<User> matching = users.stream()
+            .filter(user -> passwordEncoder.matches(ADMIN_PASSWORD, user.getPassword()))
+            .toList();
+        assertThat(matching).hasSize(1);
+        assertThat(matching.get(0).getRoles()).extracting(Role::getName)
+            .contains(Role.RoleName.ROLE_HR_ADMIN);
 
         // Every seeded user has a distinct password hash (no shared precomputed hash)
         Set<String> uniqueHashes = users.stream().map(User::getPassword).collect(Collectors.toSet());

@@ -9,6 +9,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -19,10 +22,28 @@ import java.util.List;
 @Component
 public class StartupConfigValidator implements BeanFactoryPostProcessor, EnvironmentAware {
 
-    private static final String LEGACY_LEAKED_JWT_SECRET =
-        "hrms-demo-secret-key-must-be-at-least-256-bits-long-for-hs256-algorithm-ok";
+    private static final String RETIRED_KEY_SHA256 =
+        "65e3ed74fb9472c6a02ba141a89a3cbebdb8cc16b30101dc31eb25f61ea43177";
+    private final String retiredFingerprint;
 
     private Environment environment;
+
+    public StartupConfigValidator() {
+        this(RETIRED_KEY_SHA256);
+    }
+
+    StartupConfigValidator(String retiredFingerprint) {
+        this.retiredFingerprint = retiredFingerprint;
+    }
+
+    private static String fingerprint(String value) {
+        try {
+            byte[] bytes = value.trim().getBytes(StandardCharsets.UTF_8);
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 is unavailable", ex);
+        }
+    }
 
     @Override
     public void setEnvironment(Environment environment) {
@@ -55,7 +76,7 @@ public class StartupConfigValidator implements BeanFactoryPostProcessor, Environ
         String jwtSecret = environment.getProperty("app.jwt.secret");
         if (!StringUtils.hasText(jwtSecret)) {
             problems.add("app.jwt.secret (APP_JWT_SECRET) is missing");
-        } else if (LEGACY_LEAKED_JWT_SECRET.equals(jwtSecret.trim())) {
+        } else if (retiredFingerprint.equals(fingerprint(jwtSecret))) {
             problems.add("app.jwt.secret (APP_JWT_SECRET) must not use the retired repository default");
         } else if (jwtSecret.getBytes(StandardCharsets.UTF_8).length < 32) {
             problems.add("app.jwt.secret (APP_JWT_SECRET) must be at least 32 bytes for HS256");
