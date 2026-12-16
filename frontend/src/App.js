@@ -1,15 +1,35 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import LoginPage from './pages/LoginPage';
 import AdminDashboard from './pages/AdminDashboard';
 import EmployeeDashboard from './pages/EmployeeDashboard';
+import RestrictedViewerPage from './pages/RestrictedViewerPage';
 import LoadingPage from './components/ui/loading-page';
 import ProtectedRoute from './components/ProtectedRoute';
 import { authService } from './services/authService';
+
+const normalizeRoles = (roles) =>
+  (roles || []).map((r) => (typeof r === 'object' ? r.name : r)).filter(Boolean);
+
+const clearSessionStorage = () => {
+  localStorage.removeItem('hrms_token');
+  localStorage.removeItem('hrms_user');
+  localStorage.removeItem('hrms_login_time');
+  localStorage.removeItem('hrms_role');
+};
 
 export default function App() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadingPage, setLoadingPage] = useState(false);
+
+  const handleLogout = useCallback(() => {
+    clearSessionStorage();
+    setUser(null);
+    setLoadingPage(false);
+    if (window.location.pathname !== '/') {
+      window.history.replaceState(null, '', '/');
+    }
+  }, []);
 
   useEffect(() => {
     const token = localStorage.getItem('hrms_token');
@@ -17,16 +37,12 @@ export default function App() {
     const role = localStorage.getItem('hrms_role');
 
     if (token) {
-      // Check expiry: admin = 8 hours, employee = forever
+      // Check expiry: admin = 8 hours
       if (loginTime && role === 'admin') {
         const elapsed = Date.now() - Number(loginTime);
         const eightHours = 8 * 60 * 60 * 1000;
         if (elapsed > eightHours) {
-          // Admin session expired
-          localStorage.removeItem('hrms_token');
-          localStorage.removeItem('hrms_user');
-          localStorage.removeItem('hrms_login_time');
-          localStorage.removeItem('hrms_role');
+          clearSessionStorage();
           setLoading(false);
           return;
         }
@@ -34,29 +50,16 @@ export default function App() {
 
       authService.getCurrentUser()
         .then((response) => {
-          const u = response.data;
-          // Normalize roles: API returns Role objects, but we need string names
-          if (u?.roles?.length && typeof u.roles[0] === 'object') {
-            u.roles = u.roles.map((r) => r.name || r);
-          }
+          const u = { ...response.data, roles: normalizeRoles(response.data?.roles) };
+          const isAdmin = u.roles.includes('ROLE_HR_ADMIN');
+          const isViewer = !isAdmin && u.roles.includes('ROLE_HR_VIEWER');
+          localStorage.setItem('hrms_user', JSON.stringify(u));
+          localStorage.setItem('hrms_role', isAdmin ? 'admin' : isViewer ? 'viewer' : 'employee');
           setUser(u);
         })
         .catch(() => {
-          try {
-            const saved = localStorage.getItem('hrms_user');
-            if (saved) {
-              const parsed = JSON.parse(saved);
-              if (parsed?.roles?.length && typeof parsed.roles[0] === 'object') {
-                parsed.roles = parsed.roles.map((r) => r.name || r);
-              }
-              setUser(parsed);
-              return;
-            }
-          } catch (e) {}
-          localStorage.removeItem('hrms_token');
-          localStorage.removeItem('hrms_user');
-          localStorage.removeItem('hrms_login_time');
-          localStorage.removeItem('hrms_role');
+          clearSessionStorage();
+          setUser(null);
         })
         .finally(() => setLoading(false));
     } else {
@@ -74,30 +77,59 @@ export default function App() {
 
   if (loadingPage) return <LoadingPage />;
 
-  if (!user) return <LoginPage onLogin={(data) => {
-    setLoadingPage(true);
-    try {
-      localStorage.setItem('hrms_user', JSON.stringify(data));
-      localStorage.setItem('hrms_login_time', String(Date.now()));
-      const isAdmin = data.roles?.includes('ROLE_HR_ADMIN') || data.roles?.includes('ROLE_HR_VIEWER');
-      localStorage.setItem('hrms_role', isAdmin ? 'admin' : 'employee');
-    } catch(e) {}
-    setTimeout(() => { setUser(data); setLoadingPage(false); }, 2000);
-  }} />;
+  if (!user) return (
+    <LoginPage
+      onLogin={(data) => {
+        const normalized = { ...data, roles: normalizeRoles(data?.roles) };
+        setLoadingPage(true);
+        try {
+          localStorage.setItem('hrms_user', JSON.stringify(normalized));
+          localStorage.setItem('hrms_login_time', String(Date.now()));
+          const isAdmin = normalized.roles.includes('ROLE_HR_ADMIN');
+          const isViewer = !isAdmin && normalized.roles.includes('ROLE_HR_VIEWER');
+          localStorage.setItem('hrms_role', isAdmin ? 'admin' : isViewer ? 'viewer' : 'employee');
+        } catch (e) {}
+        setTimeout(() => {
+          setUser(normalized);
+          setLoadingPage(false);
+        }, 400);
+      }}
+    />
+  );
 
-  const isAdmin = user.roles?.some(r => r === 'ROLE_HR_ADMIN' || r?.name === 'ROLE_HR_ADMIN' || r === 'ROLE_HR_VIEWER' || r?.name === 'ROLE_HR_VIEWER');
+  const roles = normalizeRoles(user.roles);
+  const isHrAdmin = roles.includes('ROLE_HR_ADMIN');
+  const isHrViewer = !isHrAdmin && roles.includes('ROLE_HR_VIEWER');
+  const isEmployee = !isHrAdmin && !isHrViewer && roles.includes('ROLE_EMPLOYEE');
+  const sessionKey = `${user.id || user.email || 'user'}-${roles.join(',')}`;
 
-  if (isAdmin) {
+  if (isHrAdmin) {
     return (
-      <ProtectedRoute user={user} allowedRoles={['ROLE_HR_ADMIN', 'ROLE_HR_VIEWER']}>
-        <AdminDashboard user={user} />
+      <ProtectedRoute user={user} allowedRoles={['ROLE_HR_ADMIN']} onLogout={handleLogout}>
+        <AdminDashboard key={sessionKey} user={user} onLogout={handleLogout} />
+      </ProtectedRoute>
+    );
+  }
+
+  if (isHrViewer) {
+    return (
+      <ProtectedRoute user={user} allowedRoles={['ROLE_HR_VIEWER']} onLogout={handleLogout}>
+        <RestrictedViewerPage key={sessionKey} user={user} onLogout={handleLogout} />
+      </ProtectedRoute>
+    );
+  }
+
+  if (isEmployee) {
+    return (
+      <ProtectedRoute user={user} allowedRoles={['ROLE_EMPLOYEE']} onLogout={handleLogout}>
+        <EmployeeDashboard key={sessionKey} user={user} onLogout={handleLogout} />
       </ProtectedRoute>
     );
   }
 
   return (
-    <ProtectedRoute user={user} allowedRoles={['ROLE_EMPLOYEE']}>
-      <EmployeeDashboard user={user} />
+    <ProtectedRoute user={user} allowedRoles={['ROLE_HR_ADMIN', 'ROLE_EMPLOYEE']} onLogout={handleLogout}>
+      {null}
     </ProtectedRoute>
   );
 }

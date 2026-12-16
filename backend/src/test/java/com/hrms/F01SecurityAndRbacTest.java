@@ -181,4 +181,39 @@ class F01SecurityAndRbacTest {
                 .header("Authorization", "Bearer " + adminToken))
             .andExpect(status().isOk());
     }
+
+    @Test
+    void hrViewerCanReadAuthMeButIsDeniedAdminAndActivityRoutes() throws Exception {
+        Role viewerRole = roleRepo.findByName(Role.RoleName.ROLE_HR_VIEWER).orElseThrow();
+        userRepo.save(User.builder()
+            .employeeId("100004")
+            .email("vera.viewer@example.test")
+            .password(passwordEncoder.encode("ViewerPass#2026!"))
+            .firstName("Vera")
+            .lastName("Viewer")
+            .department("Human Resources")
+            .position("HR Viewer")
+            .baseSalary(BigDecimal.valueOf(60000))
+            .active(true)
+            .roles(new HashSet<>(Set.of(viewerRole)))
+            .build());
+
+        String viewerToken = loginAndGetToken("vera.viewer@example.test", "ViewerPass#2026!");
+
+        mockMvc.perform(get("/api/v1/auth/me")
+                .header("Authorization", "Bearer " + viewerToken))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/admin/dashboard/stats")
+                .header("Authorization", "Bearer " + viewerToken))
+            .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/v1/admin/users")
+                .header("Authorization", "Bearer " + viewerToken))
+            .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/v1/activity/recent")
+                .header("Authorization", "Bearer " + viewerToken))
+            .andExpect(status().isForbidden());
+    }
 }

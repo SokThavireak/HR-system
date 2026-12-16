@@ -70,16 +70,23 @@ function StatCard({ bg, value, label, iconName }) {
 }
 
 
-export default function AdminDashboard({ user }) {
-  // Role guard — if a non-admin somehow lands here, force redirect
+export default function AdminDashboard({ user, onLogout }) {
+  // Role guard — strictly require ROLE_HR_ADMIN
   const userRoles = (user?.roles || []).map((r) => (typeof r === "object" ? r.name : r));
-  if (!userRoles.includes("ROLE_HR_ADMIN") && !userRoles.includes("ROLE_HR_VIEWER")) {
-    localStorage.clear();
-    window.location.reload();
+  if (!userRoles.includes("ROLE_HR_ADMIN")) {
+    if (typeof onLogout === "function") {
+      onLogout();
+    } else {
+      localStorage.removeItem("hrms_token");
+      localStorage.removeItem("hrms_user");
+      localStorage.removeItem("hrms_login_time");
+      localStorage.removeItem("hrms_role");
+      window.location.assign("/");
+    }
     return null;
   }
 
-  const isReadOnly = userRoles.includes("ROLE_HR_VIEWER");
+  const isReadOnly = false;
   const [section, setSection] = useState("dashboard");
   const [navVisible, setNavVisible] = useState(true);
   const [lastScrollY, setLastScrollY] = useState(0);
@@ -232,7 +239,17 @@ export default function AdminDashboard({ user }) {
               </div>
             </div>
             <button
-              onClick={() => { localStorage.removeItem("hrms_token"); localStorage.removeItem("hrms_user"); localStorage.removeItem("hrms_login_time"); localStorage.removeItem("hrms_role"); window.location.reload(); }}
+              onClick={() => {
+                if (typeof onLogout === "function") {
+                  onLogout();
+                } else {
+                  localStorage.removeItem("hrms_token");
+                  localStorage.removeItem("hrms_user");
+                  localStorage.removeItem("hrms_login_time");
+                  localStorage.removeItem("hrms_role");
+                  window.location.assign("/");
+                }
+              }}
               className="flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-sm font-medium text-white/70 transition-colors hover:text-white cursor-pointer"
               style={{ background: "rgba(255,255,255,0.1)" }}
             >

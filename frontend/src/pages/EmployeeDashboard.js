@@ -25,18 +25,18 @@ const SIDEBAR_ITEMS = [
 const Icon = ({ name, size = 18 }) => {
   const s = size;
   const icons = {
-    home: <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>,
-    clock: <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>,
-    calendar: <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>,
-    file: <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>,
-    user: <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>,
-    check: <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>,
-    dollar: <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg>,
-    logout: <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>,
-    trending: <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>,
-    chart: <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>,
-    refresh: <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>,
-    phone: <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72 12.84 12.84 0 00.7 2.81 2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45 12.84 12.84 0 002.81.7A2 2 0 0122 16.92z"/></svg>,
+    home: <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" /><polyline points="9 22 9 12 15 12 15 22" /></svg>,
+    clock: <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>,
+    calendar: <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>,
+    file: <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /><polyline points="10 9 9 9 8 9" /></svg>,
+    user: <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>,
+    check: <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>,
+    dollar: <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="1" x2="12" y2="23" /><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6" /></svg>,
+    logout: <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" /></svg>,
+    trending: <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12" /></svg>,
+    chart: <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" /></svg>,
+    refresh: <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 4 23 10 17 10" /><polyline points="1 20 1 14 7 14" /><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" /></svg>,
+    phone: <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72 12.84 12.84 0 00.7 2.81 2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45 12.84 12.84 0 002.81.7A2 2 0 0122 16.92z" /></svg>,
     menu: <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="18" x2="21" y2="18" /></svg>,
     x: <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>,
   };
@@ -63,11 +63,18 @@ const StatusBadge = ({ status }) => {
    Layout matches AdminDashboard exactly:
    fixed sidebar + transparent main + shader bg
    ═══════════════════════════════════════════ */
-const EmployeeDashboard = ({ user }) => {
+const EmployeeDashboard = ({ user, onLogout }) => {
   const userRoles = (user?.roles || []).map((r) => (typeof r === "object" ? r.name : r));
   if (!userRoles.includes("ROLE_EMPLOYEE")) {
-    localStorage.clear();
-    window.location.reload();
+    if (typeof onLogout === "function") {
+      onLogout();
+    } else {
+      localStorage.removeItem("hrms_token");
+      localStorage.removeItem("hrms_user");
+      localStorage.removeItem("hrms_login_time");
+      localStorage.removeItem("hrms_role");
+      window.location.assign("/");
+    }
     return null;
   }
 
@@ -178,12 +185,12 @@ const EmployeeDashboard = ({ user }) => {
         const { data } = await employeeService.clockIn({});
         setTodayRecord(data);
         showToast("Clocked in successfully!");
-        employeeService.getDashboardSummary().then(res => setSummary(res.data)).catch(() => {});
+        employeeService.getDashboardSummary().then(res => setSummary(res.data)).catch(() => { });
       } else if (!todayRecord?.clockOutTime) {
         const { data } = await employeeService.clockOut({});
         setTodayRecord(data);
         showToast("Clocked out successfully!");
-        employeeService.getDashboardSummary().then(res => setSummary(res.data)).catch(() => {});
+        employeeService.getDashboardSummary().then(res => setSummary(res.data)).catch(() => { });
       }
     } catch (err) { showToast(err.message || "Action failed", "error"); }
   };
@@ -243,7 +250,17 @@ const EmployeeDashboard = ({ user }) => {
 
   const isClockedIn = todayRecord?.clockInTime && !todayRecord?.clockOutTime;
   const isDoneToday = todayRecord?.clockInTime && todayRecord?.clockOutTime;
-  const handleLogout = () => { localStorage.removeItem("hrms_token"); localStorage.removeItem("hrms_user"); localStorage.removeItem("hrms_login_time"); localStorage.removeItem("hrms_role"); window.location.reload(); };
+  const handleLogout = () => {
+    if (typeof onLogout === "function") {
+      onLogout();
+      return;
+    }
+    localStorage.removeItem("hrms_token");
+    localStorage.removeItem("hrms_user");
+    localStorage.removeItem("hrms_login_time");
+    localStorage.removeItem("hrms_role");
+    window.location.assign("/");
+  };
 
   const [leaveTypeFilter, setLeaveTypeFilter] = useState("ALL");
   const [activeUser, setActiveUser] = useState(user);
@@ -278,8 +295,8 @@ const EmployeeDashboard = ({ user }) => {
       <aside className={`flex flex-col dashboard-sidebar ${sidebarOpen ? "sidebar-open" : ""}`} style={{ background: "#9a0002" }}>
         <div className="flex h-full flex-col relative">
           {/* Close button on mobile */}
-          <button 
-            onClick={() => setSidebarOpen(false)} 
+          <button
+            onClick={() => setSidebarOpen(false)}
             className="lg:hidden absolute top-4 right-4 p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer z-50"
             title="Close sidebar"
           >
@@ -351,8 +368,8 @@ const EmployeeDashboard = ({ user }) => {
 
       {/* Sidebar mobile backdrop overlay */}
       {sidebarOpen && (
-        <div 
-          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm lg:hidden" 
+        <div
+          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
@@ -366,8 +383,8 @@ const EmployeeDashboard = ({ user }) => {
         <header className="sticky top-0 z-50 flex min-h-24 h-auto py-4 flex-wrap gap-4 shrink-0 items-center justify-between px-6 lg:px-8 border-b border-gray-200/50 backdrop-blur-md transition-transform duration-300 ease-in-out" style={{ background: "transparent", transform: navVisible ? "translateY(0)" : "translateY(-100%)" }}>
           <div className="flex items-center gap-3 sm:gap-4 flex-wrap">
             {/* Hamburger menu button on mobile/tablet */}
-            <button 
-              onClick={() => setSidebarOpen(true)} 
+            <button
+              onClick={() => setSidebarOpen(true)}
               className="lg:hidden p-2 rounded-lg bg-gray-200/50 hover:bg-gray-200 text-foreground cursor-pointer shrink-0"
               title="Open sidebar"
             >
@@ -409,21 +426,21 @@ const EmployeeDashboard = ({ user }) => {
 
                 {/* Clock Card */}
                 <StaggerItem>
-                  <Card 
-                    className="overflow-hidden border-0 shadow-lg flex flex-col items-center justify-center min-h-[320px]" 
+                  <Card
+                    className="overflow-hidden border-0 shadow-lg flex flex-col items-center justify-center min-h-[320px]"
                     style={{ background: "linear-gradient(135deg, #9a0002 0%, #6b0001 100%)" }}
                   >
                     <CardContent className="w-full p-6 flex flex-col items-center justify-center text-center text-white">
                       <p className="mb-2 text-sm font-medium text-white/70">Today&apos;s Attendance</p>
                       <p className="mb-8 text-5xl font-bold tracking-tight" style={{ fontVariantNumeric: "tabular-nums" }}>{currentTime}</p>
-                      
-                      <button 
-                        onClick={handleClock} 
-                        disabled={isDoneToday} 
-                        className="mx-auto flex h-28 w-28 flex-col items-center justify-center gap-1 rounded-full border-4 transition-all hover:scale-105 disabled:cursor-not-allowed disabled:hover:scale-100 cursor-pointer" 
-                        style={{ 
-                          borderColor: isClockedIn ? "#fca5a5" : isDoneToday ? "#86efac" : "rgba(255,255,255,0.4)", 
-                          background: isDoneToday ? "rgba(34,197,94,0.2)" : isClockedIn ? "rgba(239,68,68,0.15)" : "rgba(255,255,255,0.1)" 
+
+                      <button
+                        onClick={handleClock}
+                        disabled={isDoneToday}
+                        className="mx-auto flex h-28 w-28 flex-col items-center justify-center gap-1 rounded-full border-4 transition-all hover:scale-105 disabled:cursor-not-allowed disabled:hover:scale-100 cursor-pointer"
+                        style={{
+                          borderColor: isClockedIn ? "#fca5a5" : isDoneToday ? "#86efac" : "rgba(255,255,255,0.4)",
+                          background: isDoneToday ? "rgba(34,197,94,0.2)" : isClockedIn ? "rgba(239,68,68,0.15)" : "rgba(255,255,255,0.1)"
                         }}
                       >
                         {isDoneToday ? <Icon name="check" size={32} /> : <Icon name="clock" size={32} />}
@@ -431,7 +448,7 @@ const EmployeeDashboard = ({ user }) => {
                           {isClockedIn ? "Clock Out" : isDoneToday ? "Done ✓" : "Clock In"}
                         </span>
                       </button>
-                      
+
                       <p className="mt-6 text-sm text-white/60">
                         {todayRecord?.clockInTime ? `In: ${new Date(todayRecord.clockInTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Not clocked in yet"}
                         {todayRecord?.clockOutTime ? ` · Out: ${new Date(todayRecord.clockOutTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}
@@ -469,76 +486,76 @@ const EmployeeDashboard = ({ user }) => {
                 </div>
 
                 {/* Secondary stats */}
-<div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
-  
-  {/* Card 1: Attendance */}
-  <StaggerItem className="h-full">
-    <Card className="border-0 shadow-md h-full flex flex-col" style={{ background: "#fffbf7" }}>
-      {/* Added pt-6 to override default CardContent behavior, and justify-center */}
-      <CardContent className="px-6 pb-6 pt-6 flex flex-col justify-center h-full flex-1">
-        <div>
-          <p className="text-xs font-semibold mb-1.5" style={{ color: "#8b7355" }}>Attendance Rate</p>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-3xl font-bold" style={{ color: "#3d2b1f" }}>{summary?.attendanceRate ?? 0}%</span>
-          </div>
-        </div>
-        {/* Increased margin-top to mt-6 for clear separation */}
-        <div className="mt-6 h-2.5 w-full rounded-full overflow-hidden" style={{ background: "#ede0d4" }}>
-          <div className="h-full rounded-full transition-all duration-1000" style={{ width: `${summary?.attendanceRate ?? 0}%`, background: (summary?.attendanceRate ?? 0) > 80 ? "#15803d" : "#c2410c" }} />
-        </div>
-      </CardContent>
-    </Card>
-  </StaggerItem>
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
 
-  {/* Card 2: Leave Requests */}
-  <StaggerItem className="h-full">
-    <Card className="border-0 shadow-md h-full flex flex-col" style={{ background: "#fffbf7" }}>
-      <CardContent className="px-6 pb-6 pt-6 flex flex-col justify-center h-full flex-1">
-        <div>
-          <p className="text-xs font-semibold mb-1.5" style={{ color: "#8b7355" }}>My Leave Requests</p>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-3xl font-bold" style={{ color: "#3d2b1f" }}>{leaves.length}</span>
-            <span className="text-sm font-normal" style={{ color: "#8b7355" }}>total</span>
-          </div>
-        </div>
-        <div className="mt-6 flex flex-wrap gap-2">
-          <span className="text-[10px] px-2.5 py-0.5 rounded-full font-semibold" style={{ background: "#dcfce7", color: "#15803d" }}>
-            {leaves.filter(l => l.status === "APPROVED").length} approved
-          </span>
-          <span className="text-[10px] px-2.5 py-0.5 rounded-full font-semibold" style={{ background: "#fef3c7", color: "#b45309" }}>
-            {leaves.filter(l => l.status === "PENDING").length} pending
-          </span>
-          <span className="text-[10px] px-2.5 py-0.5 rounded-full font-semibold" style={{ background: "#fee2e2", color: "#b91c1c" }}>
-            {leaves.filter(l => l.status === "REJECTED").length} rejected
-          </span>
-        </div>
-      </CardContent>
-    </Card>
-  </StaggerItem>
+                  {/* Card 1: Attendance */}
+                  <StaggerItem className="h-full">
+                    <Card className="border-0 shadow-md h-full flex flex-col" style={{ background: "#fffbf7" }}>
+                      {/* Added pt-6 to override default CardContent behavior, and justify-center */}
+                      <CardContent className="px-6 pb-6 pt-6 flex flex-col justify-center h-full flex-1">
+                        <div>
+                          <p className="text-xs font-semibold mb-1.5" style={{ color: "#8b7355" }}>Attendance Rate</p>
+                          <div className="flex items-baseline gap-1.5">
+                            <span className="text-3xl font-bold" style={{ color: "#3d2b1f" }}>{summary?.attendanceRate ?? 0}%</span>
+                          </div>
+                        </div>
+                        {/* Increased margin-top to mt-6 for clear separation */}
+                        <div className="mt-6 h-2.5 w-full rounded-full overflow-hidden" style={{ background: "#ede0d4" }}>
+                          <div className="h-full rounded-full transition-all duration-1000" style={{ width: `${summary?.attendanceRate ?? 0}%`, background: (summary?.attendanceRate ?? 0) > 80 ? "#15803d" : "#c2410c" }} />
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </StaggerItem>
 
-  {/* Card 3: Performance Score */}
-  <StaggerItem className="h-full">
-    <Card className="border-0 shadow-md h-full flex flex-col" style={{ background: "#fffbf7" }}>
-      <CardContent className="px-6 pb-6 pt-6 flex flex-col justify-center h-full flex-1">
-        <div>
-          <p className="text-xs font-semibold mb-1.5" style={{ color: "#8b7355" }}>Performance Score</p>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-3xl font-bold" style={{ color: "#3d2b1f" }}>
-              {performance.length > 0 ? performance[0]?.overallScore?.toFixed(1) : "—"}
-            </span>
-            <span className="text-sm font-normal" style={{ color: "#8b7355" }}>/ 5.0</span>
-          </div>
-        </div>
-        <div className="mt-6 flex gap-1 w-full">
-          {[1, 2, 3, 4, 5].map((s) => (
-            <div key={s} className="h-2.5 flex-1 rounded-full" style={{ background: s <= Math.round(performance[0]?.overallScore || 0) ? "#9a0002" : "#ede0d4" }} />
-          ))}
-        </div>
-      </CardContent>
-    </Card>
-  </StaggerItem>
+                  {/* Card 2: Leave Requests */}
+                  <StaggerItem className="h-full">
+                    <Card className="border-0 shadow-md h-full flex flex-col" style={{ background: "#fffbf7" }}>
+                      <CardContent className="px-6 pb-6 pt-6 flex flex-col justify-center h-full flex-1">
+                        <div>
+                          <p className="text-xs font-semibold mb-1.5" style={{ color: "#8b7355" }}>My Leave Requests</p>
+                          <div className="flex items-baseline gap-1.5">
+                            <span className="text-3xl font-bold" style={{ color: "#3d2b1f" }}>{leaves.length}</span>
+                            <span className="text-sm font-normal" style={{ color: "#8b7355" }}>total</span>
+                          </div>
+                        </div>
+                        <div className="mt-6 flex flex-wrap gap-2">
+                          <span className="text-[10px] px-2.5 py-0.5 rounded-full font-semibold" style={{ background: "#dcfce7", color: "#15803d" }}>
+                            {leaves.filter(l => l.status === "APPROVED").length} approved
+                          </span>
+                          <span className="text-[10px] px-2.5 py-0.5 rounded-full font-semibold" style={{ background: "#fef3c7", color: "#b45309" }}>
+                            {leaves.filter(l => l.status === "PENDING").length} pending
+                          </span>
+                          <span className="text-[10px] px-2.5 py-0.5 rounded-full font-semibold" style={{ background: "#fee2e2", color: "#b91c1c" }}>
+                            {leaves.filter(l => l.status === "REJECTED").length} rejected
+                          </span>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </StaggerItem>
 
-</div>
+                  {/* Card 3: Performance Score */}
+                  <StaggerItem className="h-full">
+                    <Card className="border-0 shadow-md h-full flex flex-col" style={{ background: "#fffbf7" }}>
+                      <CardContent className="px-6 pb-6 pt-6 flex flex-col justify-center h-full flex-1">
+                        <div>
+                          <p className="text-xs font-semibold mb-1.5" style={{ color: "#8b7355" }}>Performance Score</p>
+                          <div className="flex items-baseline gap-1.5">
+                            <span className="text-3xl font-bold" style={{ color: "#3d2b1f" }}>
+                              {performance.length > 0 ? performance[0]?.overallScore?.toFixed(1) : "—"}
+                            </span>
+                            <span className="text-sm font-normal" style={{ color: "#8b7355" }}>/ 5.0</span>
+                          </div>
+                        </div>
+                        <div className="mt-6 flex gap-1 w-full">
+                          {[1, 2, 3, 4, 5].map((s) => (
+                            <div key={s} className="h-2.5 flex-1 rounded-full" style={{ background: s <= Math.round(performance[0]?.overallScore || 0) ? "#9a0002" : "#ede0d4" }} />
+                          ))}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </StaggerItem>
+
+                </div>
 
                 {/* Recent leaves */}
                 <StaggerItem>
@@ -729,7 +746,7 @@ const EmployeeDashboard = ({ user }) => {
                 </Card>
               </div>
             )}
-            
+
             {/* ═══ PROFILE TAB ═══ */}
             {section === "profile" && (
               <div className="space-y-6 animate-fade-up">
@@ -743,7 +760,7 @@ const EmployeeDashboard = ({ user }) => {
                     <div className="h-2" style={{ background: "linear-gradient(90deg, #9a0002, #6b0001)" }} />
                     <CardContent className="px-8 py-10 relative">
                       <div className="flex flex-col items-center text-center gap-5">
-                        
+
                         <div>
                           <h3 className="text-3xl font-bold" style={{ color: "#3d2b1f" }}>
                             {activeUser?.firstName} {activeUser?.lastName}
@@ -756,7 +773,7 @@ const EmployeeDashboard = ({ user }) => {
                               <Icon name="phone" size={16} /> {activeUser?.phone || "No phone provided"}
                             </p>
                           </div>
-                          
+
                           <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
                             {activeUser?.employeeId && (
                               <span className="inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold shadow-sm" style={{ background: "rgba(154,0,2,0.08)", color: "#9a0002" }}>
