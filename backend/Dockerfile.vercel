@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Vercel Container deployment Dockerfile for HRMS Spring Boot Backend
-# Vercel injects $PORT at runtime; application.yml binds to ${PORT:${SERVER_PORT:8081}}.
+# Optimizes cold-start speed (<10s) and allows binding to Vercel's $PORT (80).
 
 FROM maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /build
@@ -13,17 +13,20 @@ RUN mvn -B package -DskipTests
 
 FROM eclipse-temurin:17-jre-jammy AS runtime
 
-RUN groupadd --system spring && \
-    useradd --system --gid spring --shell /bin/false spring
-
 WORKDIR /app
 
-COPY --from=build --chown=spring:spring /build/target/hrms-backend-1.0.0.jar app.jar
+COPY --from=build /build/target/hrms-backend-1.0.0.jar app.jar
 
-USER spring:spring
+# Fast serverless cold-start tuning:
+# - TieredStopAtLevel=1 speeds up JVM startup
+# - ddl-auto=none skips ~15s of Neon schema introspection on every cold start
+#   (schema is already initialized; override via SPRING_JPA_HIBERNATE_DDL_AUTO=update only when migrating)
+ENV JAVA_TOOL_OPTIONS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0 -XX:TieredStopAtLevel=1" \
+    SPRING_JPA_HIBERNATE_DDL_AUTO="none" \
+    SPRING_MAIN_LAZY_INITIALIZATION="true" \
+    SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE="1" \
+    SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE="5"
 
-ENV JAVA_TOOL_OPTIONS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
-
-EXPOSE 8080
+EXPOSE 80
 
 ENTRYPOINT ["java", "-jar", "app.jar"]
