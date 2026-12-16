@@ -26,7 +26,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:M1ProvisioningTest;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class M1ProvisioningTest {
@@ -199,6 +199,42 @@ class M1ProvisioningTest {
                     "worksiteId", siteBId
                 ))))
             .andExpect(status().isForbidden());
+
+        var employee = userRepo.findByEmail("tariq.emp@example.test").orElseThrow();
+        String requests = "/api/v1/admin/attendance/corrections";
+        String review = "/api/v1/super-admin/corrections";
+        String hr = "Bearer " + hrToken;
+        String root = "Bearer " + superAdminToken;
+        String legacy = "/api/v1/admin/attendance";
+        for (var method : java.util.List.of(post(legacy), post(legacy + "/manual"),
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(legacy + "/1"),
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(legacy + "/1"))) {
+            mockMvc.perform(method.header("Authorization", hr).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isMethodNotAllowed());
+        }
+        org.junit.jupiter.api.Assertions.assertEquals(0, attendanceRepo.count());
+        var day = java.time.LocalDate.now().minusDays(1);
+        String body = objectMapper.writeValueAsString(Map.of("employeeId", employee.getEmployeeId(),
+            "date", day.toString(), "start", "08:30", "end", "17:30", "reason", "Missing shift"));
+        var pending = mockMvc.perform(post(requests).header("Authorization", hr)
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PENDING")).andReturn();
+        var id = objectMapper.readTree(pending.getResponse().getContentAsString()).get("id").asLong();
+        org.junit.jupiter.api.Assertions.assertTrue(attendanceRepo.findByUserIdAndDate(employee.getId(), day).isEmpty());
+        String approve = review + "/" + id + "/approve";
+        mockMvc.perform(post(approve).header("Authorization", hr)).andExpect(status().isForbidden());
+        mockMvc.perform(post(approve).header("Authorization", root))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"))
+            .andExpect(jsonPath("$.deciderId").isNumber()).andExpect(jsonPath("$.requesterId").isNumber());
+        mockMvc.perform(post(approve).header("Authorization", root)).andExpect(status().isConflict());
+        var row = attendanceRepo.findByUserIdAndDate(employee.getId(), day).orElseThrow();
+        org.junit.jupiter.api.Assertions.assertEquals(1.0, row.getOvertimeHours());
+        org.junit.jupiter.api.Assertions.assertEquals("CORRECTION", row.getSource());
+        mockMvc.perform(post(requests).header("Authorization", hr).contentType(MediaType.APPLICATION_JSON)
+                .content(body.replace("Missing shift", " "))).andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/v1/super-admin/users/" + employee.getId() + "/revoke-telegram")
+            .header("Authorization", root).contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Verified recovery\"}"))
+            .andExpect(status().isOk());
     }
 
     @Test

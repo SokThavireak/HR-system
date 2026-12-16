@@ -15,7 +15,6 @@ export const adminService = {
   updateUser: (id, data) => api.put(`/admin/users/${id}`, data),
   deactivateUser: (id) => api.delete(`/admin/users/${id}`),
   activateUser: (id) => api.put(`/admin/users/${id}/activate`),
-  updateRole: (id, role) => api.put(`/admin/users/${id}/role`, { role }),
   resetPassword: (id, newPassword) =>
     api.put(`/admin/users/${id}/reset-password`, { newPassword }),
 

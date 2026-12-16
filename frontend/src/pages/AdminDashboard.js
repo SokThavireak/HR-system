@@ -155,8 +155,8 @@ export default function AdminDashboard({ user, onLogout }) {
       <aside className={`flex flex-col dashboard-sidebar ${sidebarOpen ? "sidebar-open" : ""}`} style={{ background: "#9a0002" }}>
         <div className="flex h-full flex-col relative">
           {/* Close button on mobile */}
-          <button 
-            onClick={() => setSidebarOpen(false)} 
+          <button
+            onClick={() => setSidebarOpen(false)}
             className="lg:hidden absolute top-4 right-4 p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer z-50"
             title="Close sidebar"
           >
@@ -261,8 +261,8 @@ export default function AdminDashboard({ user, onLogout }) {
 
       {/* Sidebar mobile backdrop overlay */}
       {sidebarOpen && (
-        <div 
-          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm lg:hidden" 
+        <div
+          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
@@ -276,8 +276,8 @@ export default function AdminDashboard({ user, onLogout }) {
         <header className="sticky top-0 z-50 flex min-h-24 h-auto py-4 flex-wrap gap-4 shrink-0 items-center justify-between px-6 lg:px-8 border-b border-gray-200/50 backdrop-blur-md transition-transform duration-300 ease-in-out" style={{ background: "transparent", transform: navVisible ? "translateY(0)" : "translateY(-100%)" }}>
           <div className="flex items-center gap-3 sm:gap-4 flex-wrap">
             {/* Hamburger menu button on mobile/tablet */}
-            <button 
-              onClick={() => setSidebarOpen(true)} 
+            <button
+              onClick={() => setSidebarOpen(true)}
               className="lg:hidden p-2 rounded-lg bg-gray-200/50 hover:bg-gray-200 text-foreground cursor-pointer shrink-0"
               title="Open sidebar"
             >
@@ -1313,15 +1313,11 @@ function UserManagementView({ showToast, isReadOnly }) {
                   </div>
                   <div>
                     <label className="mb-1 block text-xs font-medium text-muted-foreground">Role</label>
-                    <Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-                      <option value="ROLE_EMPLOYEE">Employee</option>
-                      <option value="ROLE_HR_ADMIN">HR Admin</option>
-                      <option value="ROLE_HR_VIEWER">HR Viewer (Read-Only)</option>
-                    </Select>
+                    <div className="py-2 text-sm">Employee ? Your assigned site</div>
                   </div>
                   <div>
                     <label className="mb-1 block text-xs font-medium text-muted-foreground">{editUserId ? "New Password (optional)" : "Temp Password"}</label>
-                    <Input type="password" value={form.password || ""} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder={editUserId ? "Leave blank to keep current" : ""} />
+                    <Input type="password" value={form.password || ""} onChange={(e) => setForm({ ...form, password: e.target.value })} required={!editUserId} placeholder={editUserId ? "Leave blank to keep current" : ""} />
                   </div>
                   <div className="flex items-end gap-2 pt-2 sm:pt-0">
                     <Button type="submit" disabled={(form.role !== "ROLE_HR_ADMIN" && form.role !== "ROLE_HR_VIEWER") && departments.length === 0} className="flex-1 sm:flex-none">

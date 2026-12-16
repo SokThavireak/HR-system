@@ -17,10 +17,6 @@ export const attendanceService = {
     api.get(`/admin/attendance/employee/${userId}`, {
       params: { from, to },
     }),
-  addManualEntry: (data) => api.post('/admin/attendance/manual', data),
-  updateAttendance: (id, data) =>
-    api.put(`/admin/attendance/${id}`, data),
-  deleteAttendance: (id) => api.delete(`/admin/attendance/${id}`),
   exportReport: (from, to, userId) =>
     api.get('/admin/attendance/export', {
       params: { from, to, userId },

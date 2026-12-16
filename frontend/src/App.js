@@ -9,6 +9,8 @@ import LoadingPage from './components/ui/loading-page';
 import ProtectedRoute from './components/ProtectedRoute';
 import { authService } from './services/authService';
 
+const isTelegramMiniAppRoute = ['/telegram', '/mini-app'].includes(window.location.pathname.replace(/\/$/, ''));
+
 const normalizeRoles = (roles) =>
   (roles || []).map((r) => (typeof r === 'object' ? r.name : r)).filter(Boolean);
 
@@ -34,6 +36,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (isTelegramMiniAppRoute) return;
     const token = localStorage.getItem('hrms_token');
     const loginTime = localStorage.getItem('hrms_login_time');
     const role = localStorage.getItem('hrms_role');
@@ -53,7 +56,7 @@ export default function App() {
       authService.getCurrentUser()
         .then((response) => {
           const u = { ...response.data, roles: normalizeRoles(response.data?.roles) };
-          const isAdmin = u.roles.includes('ROLE_HR_ADMIN');
+          const isAdmin = u.roles.some(role => ['ROLE_HR_ADMIN', 'ROLE_SUPER_ADMIN'].includes(role));
           const isViewer = !isAdmin && u.roles.includes('ROLE_HR_VIEWER');
           localStorage.setItem('hrms_user', JSON.stringify(u));
           localStorage.setItem('hrms_role', isAdmin ? 'admin' : isViewer ? 'viewer' : 'employee');
@@ -69,9 +72,6 @@ export default function App() {
     }
   }, []);
 
-  const isTelegramMiniAppRoute =
-    typeof window !== 'undefined' &&
-    (window.location.pathname.startsWith('/telegram') || window.location.pathname.startsWith('/mini-app'));
 
   if (isTelegramMiniAppRoute) {
     return <TelegramMiniAppPage />;
@@ -95,7 +95,7 @@ export default function App() {
         try {
           localStorage.setItem('hrms_user', JSON.stringify(normalized));
           localStorage.setItem('hrms_login_time', String(Date.now()));
-          const isAdmin = normalized.roles.includes('ROLE_HR_ADMIN');
+          const isAdmin = normalized.roles.some(role => ['ROLE_HR_ADMIN', 'ROLE_SUPER_ADMIN'].includes(role));
           const isViewer = !isAdmin && normalized.roles.includes('ROLE_HR_VIEWER');
           localStorage.setItem('hrms_role', isAdmin ? 'admin' : isViewer ? 'viewer' : 'employee');
         } catch (e) {}

@@ -12,6 +12,9 @@ import java.util.Optional;
 
 public interface TelegramLinkTokenRepository extends JpaRepository<TelegramLinkToken, Long> {
 
+    @Query("select t.user.id from TelegramLinkToken t where t.tokenHash = :hash")
+    Optional<Long> owner(@Param("hash") String hash);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT t FROM TelegramLinkToken t WHERE t.tokenHash = :tokenHash")
     Optional<TelegramLinkToken> findByTokenHashForUpdate(@Param("tokenHash") String tokenHash);

@@ -13,6 +13,7 @@ const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
+  if (config.url?.startsWith('/telegram/mini-app/')) return config;
   const token = localStorage.getItem('hrms_token');
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
@@ -21,7 +22,7 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (res) => res,
   (err) => {
-    if (err.response?.status === 401) {
+    if (err.response?.status === 401 && !err.config?.url?.startsWith('/telegram/mini-app/')) {
       const hasToken = !!localStorage.getItem('hrms_token');
       const isLoginRequest = err.config?.url?.includes('/auth/login');
 

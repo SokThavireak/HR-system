@@ -31,6 +31,7 @@ class F01SecurityAndRbacTest {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
+    @Autowired private com.hrms.repository.WorksiteRepository sites;
     @Autowired private UserRepository userRepo;
     @Autowired private RoleRepository roleRepo;
     @Autowired private LeaveRequestRepository leaveRepo;
@@ -52,11 +53,14 @@ class F01SecurityAndRbacTest {
         leaveRepo.deleteAll();
         deptRepo.deleteAll();
         userRepo.deleteAll();
+        sites.deleteAll();
+        var site = sites.save(com.hrms.entity.Worksite.builder()
+            .name("Test site").latitude(1.0).longitude(2.0).build());
 
         Role adminRole = roleRepo.findByName(Role.RoleName.ROLE_HR_ADMIN).orElseThrow();
         Role empRole = roleRepo.findByName(Role.RoleName.ROLE_EMPLOYEE).orElseThrow();
 
-        userRepo.save(User.builder()
+        userRepo.save(User.builder().worksite(site)
             .employeeId("100001")
             .email("fiona.hr@example.test")
             .password(passwordEncoder.encode("HrPass#2026!"))
@@ -69,7 +73,7 @@ class F01SecurityAndRbacTest {
             .roles(new HashSet<>(Set.of(adminRole)))
             .build());
 
-        userRepo.save(User.builder()
+        userRepo.save(User.builder().worksite(site)
             .employeeId("100002")
             .email("elena.emp@example.test")
             .password(passwordEncoder.encode("EmpPass#2026!"))
@@ -82,7 +86,7 @@ class F01SecurityAndRbacTest {
             .roles(new HashSet<>(Set.of(empRole)))
             .build());
 
-        targetEmployee = userRepo.save(User.builder()
+        targetEmployee = userRepo.save(User.builder().worksite(site)
             .employeeId("100003")
             .email("marcus.target@example.test")
             .password(passwordEncoder.encode("TargetPass#2026!"))
@@ -116,16 +120,10 @@ class F01SecurityAndRbacTest {
         mockMvc.perform(get("/api/v1/admin/leaves")).andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/v1/activity/recent")).andExpect(status().isUnauthorized());
 
-        // Public register route works anonymously and assigns ROLE_EMPLOYEE only
-        mockMvc.perform(post("/api/v1/auth/register")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Map.of(
-                    "email", "new.fictional@example.test",
-                    "password", "NewUser#2026!",
-                    "firstName", "New",
-                    "lastName", "Hire"
-                ))))
-            .andExpect(status().isOk());
+        long before = userRepo.count();
+        mockMvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isUnauthorized());
+        assertThat(userRepo.count()).isEqualTo(before);
     }
 
     @Test

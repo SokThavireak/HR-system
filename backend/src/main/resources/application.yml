@@ -39,14 +39,9 @@ app:
     password: ${APP_SUPER_ADMIN_PASSWORD:}
     first-name: ${APP_SUPER_ADMIN_FIRST_NAME:Super}
     last-name: ${APP_SUPER_ADMIN_LAST_NAME:Admin}
-  attendance:
-    max-distance-meters: ${APP_ATTENDANCE_MAX_DISTANCE_METERS:100.0}
-    max-accuracy-meters: ${APP_ATTENDANCE_MAX_ACCURACY_METERS:50.0}
-    max-reading-age-seconds: ${APP_ATTENDANCE_MAX_READING_AGE_SECONDS:60}
-    max-future-skew-seconds: ${APP_ATTENDANCE_MAX_FUTURE_SKEW_SECONDS:15}
   telegram:
     bot-token: ${APP_TELEGRAM_BOT_TOKEN:}
-    bot-username: ${APP_TELEGRAM_BOT_USERNAME:hrms_attendance_bot}
+    bot-username: ${APP_TELEGRAM_BOT_USERNAME:}
     webhook-secret: ${APP_TELEGRAM_WEBHOOK_SECRET:}
     link-ttl-seconds: ${APP_TELEGRAM_LINK_TTL_SECONDS:300}
     init-data-max-age-seconds: ${APP_TELEGRAM_INIT_DATA_MAX_AGE_SECONDS:300}

@@ -18,6 +18,21 @@ import java.util.concurrent.ExecutionException;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    @ExceptionHandler(org.springframework.web.HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<Map<String, String>> unsupportedMethod() {
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED).body(Map.of("error", "Method not allowed"));
+    }
+
+    @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+    public ResponseEntity<Map<String, String>> malformedBody() {
+        return ResponseEntity.badRequest().body(Map.of("error", "Malformed request"));
+    }
+
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, String>> integrityConflict() {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "Conflicting record"));
+    }
+
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<Map<String, String>> handleAccessDeniedException(AccessDeniedException ex) {
         String msg = ex.getMessage() != null && !ex.getMessage().isBlank() ? ex.getMessage() : "Access denied";
@@ -65,7 +80,7 @@ public class GlobalExceptionHandler {
                 || msg.contains("Insufficient ")) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", msg));
         }
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", msg));
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", "Internal server error"));
     }
 
     @ExceptionHandler({ExecutionException.class, CompletionException.class})
@@ -82,13 +97,13 @@ public class GlobalExceptionHandler {
         if (msg.contains("no base salary") || msg.contains("must be greater than 0")) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", msg));
         }
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", msg));
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", "Internal server error"));
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, String>> handleException(Exception ex) {
         String msg = ex.getMessage();
         if (msg == null) msg = "Internal server error";
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", msg));
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", "Internal server error"));
     }
 }

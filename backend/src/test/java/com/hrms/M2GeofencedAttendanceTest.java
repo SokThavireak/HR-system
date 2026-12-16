@@ -30,7 +30,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:M2GeofencedAttendanceTest;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class M2GeofencedAttendanceTest {
@@ -147,14 +147,14 @@ class M2GeofencedAttendanceTest {
             .andExpect(status().isBadRequest());
         assertThat(attendanceRepo.count()).isZero();
 
-        // Poor accuracy (> 50m) rejected, DB unchanged
+        // Uncertainty alone exceeds 100 m, DB unchanged
         mockMvc.perform(post("/api/v1/employee/attendance/clock-in")
                 .header("Authorization", "Bearer " + empToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(Map.of(
                     "latitude", siteA.getLatitude(),
                     "longitude", siteA.getLongitude(),
-                    "accuracyMeters", 75.0,
+                    "accuracyMeters", 101.0,
                     "capturedAt", Instant.now().toString()
                 ))))
             .andExpect(status().isBadRequest());
@@ -173,8 +173,8 @@ class M2GeofencedAttendanceTest {
             .andExpect(status().isConflict());
         assertThat(attendanceRepo.count()).isZero();
 
-        // Exactly <= 100.0m (99.98m) ACCEPTED
-        double latAtBoundary = latOffsetForMeters(99.98);
+        // 89.98 m plus 10 m uncertainty is within 100 m
+        double latAtBoundary = latOffsetForMeters(89.98);
         assertThat(AttendanceService.calculateDistanceMeters(
             latAtBoundary, siteA.getLongitude(), siteA.getLatitude(), siteA.getLongitude()))
             .isLessThanOrEqualTo(100.0);

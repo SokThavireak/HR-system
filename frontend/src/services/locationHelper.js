@@ -10,7 +10,7 @@ export function generateIdempotencyKey() {
   return `att-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
-export function captureFreshLocation({ maxAccuracyMeters = 50, timeoutMs = 15000 } = {}) {
+export function captureFreshLocation({ timeoutMs = 15000 } = {}) {
   return new Promise((resolve, reject) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       const err = new Error('Location services are unavailable on this device or browser.');
@@ -28,20 +28,24 @@ export function captureFreshLocation({ maxAccuracyMeters = 50, timeoutMs = 15000
           reject(err);
           return;
         }
-        if (!Number.isFinite(accuracy) || accuracy <= 0 || accuracy > maxAccuracyMeters) {
+        if (!Number.isFinite(accuracy) || accuracy < 0 || accuracy > 100) {
           const err = new Error(
-            `Location accuracy is too poor (${Math.round(accuracy || 0)} m; max ${maxAccuracyMeters} m). Move to an area with clearer GPS signal and tap Retry.`
+            `Location accuracy is too poor (${Math.round(accuracy || 0)} m; max 100 m). Move to an area with clearer GPS signal and tap Retry.`
           );
           err.code = 'POOR_ACCURACY';
           reject(err);
           return;
         }
 
+        if (!Number.isFinite(position.timestamp) || position.timestamp <= 0) {
+          reject(new Error('Your device did not report when it captured this location. Please retry.'));
+          return;
+        }
         resolve({
           latitude,
           longitude,
           accuracyMeters: accuracy,
-          capturedAt: new Date(position.timestamp || Date.now()).toISOString(),
+          capturedAt: new Date(position.timestamp).toISOString(),
           idempotencyKey: generateIdempotencyKey(),
         });
       },

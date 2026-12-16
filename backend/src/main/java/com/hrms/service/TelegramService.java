@@ -38,6 +38,15 @@ public class TelegramService {
     private static final Logger log = LoggerFactory.getLogger(TelegramService.class);
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
+    private final com.hrms.repository.TelegramSessionRepository sessions;
+
+    private void requireConfigured() {
+        if (!StringUtils.hasText(telegramProperties.getBotToken())
+                || !StringUtils.hasText(telegramProperties.getWebhookSecret())
+                || !telegramProperties.getBotUsername().matches("[A-Za-z0-9_]{5,32}"))
+            throw new IllegalStateException("Telegram linking is not configured");
+    }
+
     private final TelegramLinkTokenRepository tokenRepo;
     private final TelegramAccountLinkRepository linkRepo;
     private final UserRepository userRepo;
@@ -46,13 +55,17 @@ public class TelegramService {
 
     @Transactional
     public Map<String, Object> generateLinkToken(Long userId) {
-        User user = userRepo.findById(userId)
+        requireConfigured();
+        User user = userRepo.findByIdForUpdate(userId)
             .orElseThrow(() -> new RuntimeException("User not found"));
         if (!Boolean.TRUE.equals(user.getActive())) {
             throw new AccessDeniedException("Deactivated accounts cannot link Telegram");
         }
 
         // Invalidate any previously issued unused tokens for this user
+        requireEmployee(user);
+        if (linkRepo.findByUserIdAndActiveTrue(userId).isPresent())
+            throw new IllegalStateException("Unlink before creating a new link");
         Instant now = Instant.now();
         List<TelegramLinkToken> previous = tokenRepo.findByUserIdAndUsedAtIsNull(userId);
         for (TelegramLinkToken old : previous) {
@@ -94,11 +107,15 @@ public class TelegramService {
         if (!"private".equalsIgnoreCase(chatType)) {
             throw new IllegalArgumentException("Telegram account linking is only permitted in a private chat with the bot");
         }
-        if (!StringUtils.hasText(rawToken) || telegramUserId == null) {
+        if (!StringUtils.hasText(rawToken) || telegramUserId == null || telegramUserId <= 0) {
             throw new IllegalArgumentException("Valid link token and Telegram user ID are required");
         }
 
         String tokenHash = sha256Hex(rawToken.trim());
+        requireConfigured();
+        Long owner = tokenRepo.owner(tokenHash).orElseThrow(() -> new BadCredentialsException("Invalid Telegram link"));
+        User user = userRepo.findByIdForUpdate(owner).orElseThrow();
+        requireEmployee(user);
         TelegramLinkToken token = tokenRepo.findByTokenHashForUpdate(tokenHash)
             .orElseThrow(() -> new BadCredentialsException("Invalid or unrecognized Telegram link token"));
 
@@ -106,12 +123,10 @@ public class TelegramService {
         if (token.getUsedAt() != null) {
             throw new IllegalStateException("This Telegram link has already been used. Please generate a new link.");
         }
-        if (now.isAfter(token.getExpiresAt())) {
+        if (!now.isBefore(token.getExpiresAt())) {
             throw new IllegalStateException("This Telegram link has expired. Please generate a new link.");
         }
 
-        User user = userRepo.findById(token.getUser().getId())
-            .orElseThrow(() -> new RuntimeException("User not found"));
         if (!Boolean.TRUE.equals(user.getActive())) {
             throw new AccessDeniedException("This HR_System account is deactivated and cannot be linked");
         }
@@ -151,6 +166,8 @@ public class TelegramService {
 
     @Transactional
     public void unlinkTelegram(Long userId) {
+        userRepo.findByIdForUpdate(userId).orElseThrow();
+        tokenRepo.findByUserIdAndUsedAtIsNull(userId).forEach(token -> token.setUsedAt(Instant.now()));
         linkRepo.findByUserId(userId).ifPresent(link -> {
             linkRepo.delete(link);
             log.info("[Telegram] Unlinked Telegram account for userId={}", userId);
@@ -172,15 +189,40 @@ public class TelegramService {
         return status;
     }
 
-    public User resolveActiveLinkedUser(String initData) {
-        TelegramInitDataValidator.VerifiedTelegramUser verified = initDataValidator.validate(initData);
-        TelegramAccountLink link = linkRepo.findByTelegramUserIdAndActiveTrue(verified.telegramUserId())
-            .orElseThrow(() -> new AccessDeniedException(
-                "Telegram account is not linked to an active HR_System employee. Generate a link in HR_System first."));
-        User user = link.getUser();
-        if (!Boolean.TRUE.equals(user.getActive())) {
-            throw new AccessDeniedException("This HR_System account is deactivated");
-        }
+    private void requireEmployee(User user) {
+        if (!Boolean.TRUE.equals(user.getActive())
+                || !SiteAccess.onlyRole(user, com.hrms.entity.Role.RoleName.ROLE_EMPLOYEE))
+            throw new AccessDeniedException("Active employee required");
+    }
+
+    @Transactional
+    public Map<String, Object> exchange(String initData) {
+        requireConfigured();
+        var verified = initDataValidator.validate(initData);
+        var link = linkRepo.findByTelegramUserIdAndActiveTrue(verified.telegramUserId())
+            .orElseThrow(() -> new AccessDeniedException("Link Telegram in your employee profile first"));
+        requireEmployee(link.getUser());
+        String proof = sha256Hex(verified.proof());
+        if (verified.issuedAt() < link.getLinkedAt().getEpochSecond() || sessions.existsByProofHash(proof))
+            throw new BadCredentialsException("Reopen the Mini App to sign in");
+        byte[] bytes = new byte[32];
+        SECURE_RANDOM.nextBytes(bytes);
+        String key = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        Instant expires = Instant.now().plusSeconds(300);
+        sessions.saveAndFlush(new com.hrms.entity.TelegramSession(proof, sha256Hex(key), link, expires));
+        return Map.of("session", key, "expiresAt", expires);
+    }
+
+    public User resolveActiveLinkedUser(String key) {
+        requireConfigured();
+        if (!StringUtils.hasText(key)) throw new BadCredentialsException("Missing Mini App session");
+        var session = sessions.findBySessionHash(sha256Hex(key))
+            .filter(s -> s.getExpiresAt().isAfter(Instant.now()))
+            .orElseThrow(() -> new BadCredentialsException("Reopen the Mini App to sign in"));
+        User user = userRepo.findByIdForUpdate(session.getUserId()).orElseThrow();
+        requireEmployee(user);
+        linkRepo.findByUserIdAndActiveTrue(user.getId()).filter(l -> l.getId().equals(session.getLinkId()))
+            .orElseThrow(() -> new AccessDeniedException("Telegram link revoked"));
         return user;
     }
 

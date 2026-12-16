@@ -1,3 +1,4 @@
+import CorrectionPanel from "./CorrectionPanel";
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import { attendanceService } from "../services/attendanceService";
 import ToastContainer from "../components/common/ToastContainer";
@@ -5,7 +6,7 @@ import { useToast } from "../hooks/useToast";
 import {
   Button, Input, Select, Badge, Card, CardHeader, CardTitle, CardContent,
   Table, TableHeader, TableBody, TableRow, TableHead, TableCell,
-  AttendancePageSkeleton, Modal
+  AttendancePageSkeleton
 } from "../components/ui";
 import { ScrollReveal, StaggerItem } from "../components/ui/staggered-reveal";
 
@@ -126,8 +127,6 @@ const AttendancePage = ({ showSidebar = true, standalone = false, admin = false,
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [usingApiData, setUsingApiData] = useState(false);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
-  const [deleteConfirm, setDeleteConfirm] = useState(null);
-  const [actionLoading, setActionLoading] = useState(null);
   const [sortDirection, setSortDirection] = useState("desc");
 
   // ─── Employee detection (must be before filter state init) ───
@@ -171,8 +170,6 @@ const AttendancePage = ({ showSidebar = true, standalone = false, admin = false,
   const effectiveFilterUserId = isEmployee ? String(user?.id || "") : filterUserId;
 
 
-  const [manual, setManual] = useState({ employeeId: "", date: today, clockIn: "09:00", clockOut: "17:00", status: "PRESENT", note: "" });
-  const [editRecord, setEditRecord] = useState(null);
 
   // ─── Persist filter state to localStorage (date filters only for employees) ───
   useEffect(() => { localStorage.setItem("att_filterType", filterType); }, [filterType]);
@@ -274,8 +271,8 @@ const AttendancePage = ({ showSidebar = true, standalone = false, admin = false,
     });
 
     result.sort((a, b) => {
-      const cmp = sortDirection === "desc" 
-        ? (b.date || "").localeCompare(a.date || "") 
+      const cmp = sortDirection === "desc"
+        ? (b.date || "").localeCompare(a.date || "")
         : (a.date || "").localeCompare(b.date || "");
       if (cmp !== 0) return cmp;
       const nameA = ((a.user?.firstName || '') + ' ' + (a.user?.lastName || '')).toLowerCase();
@@ -310,7 +307,7 @@ const AttendancePage = ({ showSidebar = true, standalone = false, admin = false,
   const lateCount = filtered.filter((r) => r.status === "LATE").length;
   const absentCount = filtered.filter((r) => r.status === "ABSENT").length;
   const totalHours = filtered.reduce((s, r) => s + (r.hoursWorked || r.workedHours || 0), 0);
-  
+
   const totalDays = presentCount + lateCount + absentCount;
   let attendanceRate = "-";
   if (totalDays > 0) {
@@ -334,45 +331,6 @@ const AttendancePage = ({ showSidebar = true, standalone = false, admin = false,
   ] : [];
 
   // ─── Handlers ───
-  const handleManual = async (e) => {
-    e.preventDefault();
-    try {
-      await attendanceService.addManualEntry({ ...manual, employeeId: Number(manual.employeeId) });
-      showToast("Manual entry saved!");
-      setManual({ ...manual, clockIn: "", clockOut: "", note: "" });
-      setRefreshTrigger(prev => prev + 1);
-    } catch { showToast("Save failed", "error"); }
-  };
-
-  const handleUpdate = async (e) => {
-    e.preventDefault();
-    try {
-      await attendanceService.updateAttendance(editRecord.id, editRecord);
-      showToast("Record updated!");
-      setEditRecord(null);
-      setRefreshTrigger(prev => prev + 1);
-    } catch { showToast("Update failed", "error"); }
-  };
-
-  const handleDelete = async (id) => {
-    setActionLoading(id);
-    try {
-      await attendanceService.deleteAttendance(id);
-      showToast("Deleted!");
-      setRefreshTrigger(prev => prev + 1);
-    } catch { showToast("Delete failed", "error"); }
-    finally { setActionLoading(null); setDeleteConfirm(null); }
-  };
-
-  const startEdit = (r) => {
-    setEditRecord({
-      id: r.id, date: r.date || "",
-      clockIn: r.clockInTime ? r.clockInTime.slice(11, 16) : "",
-      clockOut: r.clockOutTime ? r.clockOutTime.slice(11, 16) : "",
-      status: r.status || "PRESENT", note: r.note || "",
-    });
-  };
-
   // Commit ID filters (called on Enter key or button click)
   const commitIdFilters = () => {
     setFilterId(filterIdInput.trim());
@@ -444,6 +402,7 @@ const AttendancePage = ({ showSidebar = true, standalone = false, admin = false,
 
   return (
     <div className={wrapperClass}>
+      {!isEmployee && !isReadOnly && <CorrectionPanel />}
       <ToastContainer toasts={toasts} onRemove={removeToast} />
 
       {/* Header */}
@@ -824,7 +783,6 @@ const AttendancePage = ({ showSidebar = true, standalone = false, admin = false,
                         <TableHead style={{ minWidth: "100px" }}>Clock Out</TableHead>
                         <TableHead>Worked (hrs)</TableHead>
                         <TableHead>Status</TableHead>
-                        {!isEmployee && !isReadOnly && <TableHead className="w-[120px]">Actions</TableHead>}
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -845,14 +803,7 @@ const AttendancePage = ({ showSidebar = true, standalone = false, admin = false,
                           </TableCell>
                           <TableCell className="font-semibold">{r.hoursWorked != null ? r.hoursWorked : "—"}</TableCell>
                           <TableCell><StatusBadge status={r.status} /></TableCell>
-                          {!isEmployee && !isReadOnly && (
-                            <TableCell>
-                              <div className="flex gap-1">
-                                <button title="Edit" onClick={() => startEdit(r)} className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-colors cursor-pointer"><Icon name="edit" size={14} /></button>
-                                <button title="Delete" onClick={() => setDeleteConfirm(r.id)} className="flex h-8 w-8 items-center justify-center rounded-lg bg-destructive/10 text-destructive hover:bg-destructive/20 transition-colors cursor-pointer"><Icon name="trash" size={14} /></button>
-                              </div>
-                            </TableCell>
-                          )}
+
                         </TableRow>
                       ))}
                     </TableBody>
@@ -881,68 +832,7 @@ const AttendancePage = ({ showSidebar = true, standalone = false, admin = false,
         </Card>
       </ScrollReveal>
 
-      {/* Delete Confirmation Modal */}
-      <Modal
-        open={!!deleteConfirm}
-        onClose={() => setDeleteConfirm(null)}
-        title="Delete Attendance Record"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setDeleteConfirm(null)}>Cancel</Button>
-            <Button variant="destructive" onClick={() => handleDelete(deleteConfirm)} disabled={!!actionLoading}>
-              {actionLoading === deleteConfirm ? "Deleting..." : "Delete"}
-            </Button>
-          </>
-        }
-      >
-        <p className="text-sm text-muted-foreground">Are you sure you want to delete this attendance record? This action cannot be undone.</p>
-      </Modal>
 
-      {/* Edit Attendance Modal */}
-      <Modal
-        open={!!editRecord}
-        onClose={() => setEditRecord(null)}
-        title="Edit Attendance Record"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setEditRecord(null)}>Cancel</Button>
-            <Button onClick={handleUpdate}>Save Changes</Button>
-          </>
-        }
-      >
-        {editRecord && (
-          <div className="flex flex-col gap-4 py-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">Date</label>
-              <Input type="date" value={editRecord.date} onChange={(e) => setEditRecord({ ...editRecord, date: e.target.value })} />
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">Clock In</label>
-                <Input type="time" value={editRecord.clockIn} onChange={(e) => setEditRecord({ ...editRecord, clockIn: e.target.value })} />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">Clock Out</label>
-                <Input type="time" value={editRecord.clockOut} onChange={(e) => setEditRecord({ ...editRecord, clockOut: e.target.value })} />
-              </div>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">Status</label>
-              <Select value={editRecord.status} onChange={(e) => setEditRecord({ ...editRecord, status: e.target.value })}>
-                <option value="PRESENT">Present</option>
-                <option value="ABSENT">Absent</option>
-                <option value="LATE">Late</option>
-                <option value="HALF_DAY">Half Day</option>
-                <option value="ON_LEAVE">On Leave</option>
-              </Select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">Note</label>
-              <Input placeholder="Optional note..." value={editRecord.note} onChange={(e) => setEditRecord({ ...editRecord, note: e.target.value })} />
-            </div>
-          </div>
-        )}
-      </Modal>
     </div>
   );
 };

@@ -9,6 +9,11 @@ import org.springframework.scheduling.annotation.EnableAsync;
 @ConfigurationPropertiesScan
 @EnableAsync
 public class HrmsApplication {
+    @org.springframework.context.annotation.Bean
+    java.time.Clock attendanceClock() {
+        return java.time.Clock.systemDefaultZone();
+    }
+
     public static void main(String[] args) {
         // 1. Automatically load .env file if present
         loadDotEnv();

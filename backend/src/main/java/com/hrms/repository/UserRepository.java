@@ -13,6 +13,13 @@ import java.util.List;
 import java.util.Optional;
 
 public interface UserRepository extends JpaRepository<User, Long> {
+    @Query("select u from User u join u.roles r where u.worksite.id = :site and size(u.roles) = 1 "
+        + "and r.name = :role and (lower(u.firstName) like :term or lower(u.lastName) like :term or lower(u.email) like :term)")
+    Page<User> employees(@Param("site") Long site, @Param("role") com.hrms.entity.Role.RoleName role,
+                         @Param("term") String term, Pageable page);
+
+    boolean existsByRoles_Name(com.hrms.entity.Role.RoleName role);
+
     Optional<User> findByEmail(String email);
     boolean existsByEmail(String email);
     long countByActiveTrue();

@@ -9,7 +9,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @Setter
 public class AppTelegramProperties {
     private String botToken = "";
-    private String botUsername = "hrms_attendance_bot";
+    private String botUsername = "";
     private String webhookSecret = "";
     private long linkTtlSeconds = 300;
     private long initDataMaxAgeSeconds = 300;

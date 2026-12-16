@@ -1,6 +1,8 @@
 package com.hrms.service;
 
-import com.hrms.config.AppAttendanceProperties;
+import static com.hrms.config.AppAttendanceProperties.*;
+
+import com.hrms.entity.Role;
 import com.hrms.dto.LocationAttendanceRequest;
 import com.hrms.entity.Attendance;
 import com.hrms.entity.Attendance.AttendanceStatus;
@@ -16,7 +18,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -37,14 +38,16 @@ public class AttendanceService {
 
     private final AttendanceRepository attendanceRepo;
     private final UserRepository userRepo;
-    private final AppAttendanceProperties policy;
+    private final java.time.Clock clock;
 
     @Transactional
     public Attendance clockIn(Long userId, LocationAttendanceRequest req, String source) {
-        // Lock the employee row so concurrent taps / retries serialize cleanly
+        Instant received = clock.instant();
         User user = userRepo.findByIdForUpdate(userId)
             .orElseThrow(() -> new RuntimeException("User not found"));
         ensureActive(user);
+        Worksite site = requireAssignedActiveWorksite(user);
+        double exactDistance = validateLocationAndComputeDistance(req, site, received);
 
         LocalDate today = LocalDate.now();
         Attendance existing = attendanceRepo.findByUserIdAndDate(userId, today).orElse(null);
@@ -58,8 +61,6 @@ public class AttendanceService {
             throw new IllegalStateException("Already clocked in for today");
         }
 
-        Worksite site = requireAssignedActiveWorksite(user);
-        double exactDistance = validateLocationAndComputeDistance(req, site);
 
         LocalDateTime now = LocalDateTime.now();
         Attendance attendance = Attendance.builder()
@@ -83,9 +84,12 @@ public class AttendanceService {
 
     @Transactional
     public Attendance clockOut(Long userId, LocationAttendanceRequest req, String source) {
+        Instant received = clock.instant();
         User user = userRepo.findByIdForUpdate(userId)
             .orElseThrow(() -> new RuntimeException("User not found"));
         ensureActive(user);
+        Worksite site = requireAssignedActiveWorksite(user);
+        double exactDistance = validateLocationAndComputeDistance(req, site, received);
 
         LocalDate today = LocalDate.now();
         Attendance existing = attendanceRepo.findByUserIdAndDate(userId, today).orElse(null);
@@ -103,15 +107,10 @@ public class AttendanceService {
             throw new IllegalStateException("Already clocked out today");
         }
 
-        Worksite site = requireAssignedActiveWorksite(user);
-        double exactDistance = validateLocationAndComputeDistance(req, site);
 
         LocalDateTime now = LocalDateTime.now();
         existing.setClockOutTime(now);
-        double hours = ChronoUnit.MINUTES.between(existing.getClockInTime(), now) / 60.0;
-        existing.setHoursWorked(Math.round(hours * 100.0) / 100.0);
-        double ot = Math.max(0, hours - 8.0);
-        existing.setOvertimeHours(Math.round(ot * 100.0) / 100.0);
+        calculateHours(existing);
         if (StringUtils.hasText(req.getNote())) {
             existing.setClockOutNote(req.getNote());
         }
@@ -143,8 +142,8 @@ public class AttendanceService {
     }
 
     private void ensureActive(User user) {
-        if (!Boolean.TRUE.equals(user.getActive())) {
-            throw new AccessDeniedException("Account is deactivated and cannot record attendance");
+        if (!Boolean.TRUE.equals(user.getActive()) || !SiteAccess.onlyRole(user, Role.RoleName.ROLE_EMPLOYEE)) {
+            throw new AccessDeniedException("An active employee account is required");
         }
     }
 
@@ -161,7 +160,7 @@ public class AttendanceService {
         return site;
     }
 
-    private double validateLocationAndComputeDistance(LocationAttendanceRequest req, Worksite site) {
+    static double validateLocationAndComputeDistance(LocationAttendanceRequest req, Worksite site, Instant received) {
         if (req == null) {
             throw new IllegalArgumentException("Fresh location coordinates, accuracy, and timestamp are required");
         }
@@ -178,41 +177,18 @@ public class AttendanceService {
         if (capturedAt == null) {
             throw new IllegalArgumentException("Location reading timestamp (capturedAt) is required");
         }
-        Instant now = Instant.now();
-        if (capturedAt.isAfter(now.plusSeconds(policy.getMaxFutureSkewSeconds()))) {
-            throw new IllegalArgumentException("Location reading timestamp cannot be in the future");
+        if (capturedAt.isAfter(received) || capturedAt.isBefore(received.minusSeconds(MAX_AGE_SECONDS))) {
+            throw new IllegalArgumentException("Use a current location captured within the last 60 seconds");
         }
-        long ageSeconds = Duration.between(capturedAt, now).getSeconds();
-        if (ageSeconds > policy.getMaxReadingAgeSeconds()) {
-            throw new IllegalArgumentException(
-                "Location reading is too old (" + ageSeconds + "s; max " + policy.getMaxReadingAgeSeconds()
-                    + "s). Please request a fresh location and retry.");
-        }
-
         Double accuracy = req.getAccuracyMeters();
-        if (accuracy == null || !Double.isFinite(accuracy) || accuracy <= 0.0) {
-            throw new IllegalArgumentException("Valid positive location accuracy (accuracyMeters) is required");
+        if (accuracy == null || !Double.isFinite(accuracy) || accuracy < 0) {
+            throw new IllegalArgumentException("A valid horizontal accuracy in metres is required");
         }
-        if (accuracy > policy.getMaxAccuracyMeters()) {
-            throw new IllegalArgumentException(
-                String.format("Location accuracy is too poor (%.1f m; max %.0f m). Please move to an area with better GPS signal and retry.",
-                    accuracy, policy.getMaxAccuracyMeters()));
+        double distance = calculateDistanceMeters(lat, lng, site.getLatitude(), site.getLongitude());
+        if (!Double.isFinite(distance) || distance + accuracy > RADIUS_METRES) {
+            throw new IllegalArgumentException("Distance plus GPS uncertainty exceeds 100 m. Move closer or retry with a better signal.");
         }
-
-        double allowedRadius = Math.min(
-            site.getGeofenceRadiusMeters() != null ? site.getGeofenceRadiusMeters() : policy.getMaxDistanceMeters(),
-            policy.getMaxDistanceMeters()
-        );
-
-        // Compare exact unrounded distance in metres against the allowed radius
-        double exactDistance = calculateDistanceMeters(lat, lng, site.getLatitude(), site.getLongitude());
-        if (exactDistance > allowedRadius) {
-            throw new IllegalArgumentException(
-                String.format("Outside assigned worksite geofence for %s (distance %.2f m exceeds %.0f m limit).",
-                    site.getName(), exactDistance, allowedRadius));
-        }
-
-        return exactDistance;
+        return distance;
     }
 
     private String normalizeKey(String key) {
@@ -225,6 +201,29 @@ public class AttendanceService {
 
     private double roundMeters(double meters) {
         return Math.round(meters * 100.0) / 100.0;
+    }
+
+    private void calculateHours(Attendance row) {
+        double hours = ChronoUnit.MINUTES.between(row.getClockInTime(), row.getClockOutTime()) / 60.0;
+        row.setHoursWorked(Math.round(hours * 100.0) / 100.0);
+        row.setOvertimeHours(Math.round(Math.max(0, hours - 8.0) * 100.0) / 100.0);
+    }
+
+    // Caller holds the employee lock and commits this with the independent review.
+    public void applyCorrection(User user, com.hrms.entity.AttendanceCorrection change) {
+        LocalDate date = change.getAfterIn().toLocalDate();
+        Attendance row = attendanceRepo.findByUserIdAndDate(user.getId(), date)
+            .orElseGet(() -> Attendance.builder().date(date).user(user).build());
+        if (!java.util.Objects.equals(row.getId(), change.getOriginalId())
+                || !java.util.Objects.equals(row.getVersion(), change.getOriginalVersion())) {
+            throw new IllegalStateException("Attendance changed since submission. Submit a fresh request.");
+        }
+        row.setClockInTime(change.getAfterIn());
+        row.setClockOutTime(change.getAfterOut());
+        row.setStatus(getStatus(change.getAfterIn()));
+        row.setSource("CORRECTION");
+        calculateHours(row);
+        attendanceRepo.save(row);
     }
 
     private AttendanceStatus getStatus(LocalDateTime clockIn) {

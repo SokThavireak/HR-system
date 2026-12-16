@@ -34,6 +34,7 @@ class F02ResponseDtoSerializationTest {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
+    @Autowired private com.hrms.repository.WorksiteRepository sites;
     @Autowired private UserRepository userRepo;
     @Autowired private RoleRepository roleRepo;
     @Autowired private LeaveRequestRepository leaveRepo;
@@ -55,11 +56,14 @@ class F02ResponseDtoSerializationTest {
         leaveRepo.deleteAll();
         deptRepo.deleteAll();
         userRepo.deleteAll();
+        sites.deleteAll();
+        var site = sites.save(com.hrms.entity.Worksite.builder()
+            .name("Test site").latitude(1.0).longitude(2.0).build());
 
         Role adminRole = roleRepo.findByName(Role.RoleName.ROLE_HR_ADMIN).orElseThrow();
         Role empRole = roleRepo.findByName(Role.RoleName.ROLE_EMPLOYEE).orElseThrow();
 
-        User admin = userRepo.save(User.builder()
+        User admin = userRepo.save(User.builder().worksite(site)
             .employeeId("200001")
             .email("nadia.hr@example.test")
             .password(passwordEncoder.encode("NadiaHr#2026!"))
@@ -72,7 +76,7 @@ class F02ResponseDtoSerializationTest {
             .roles(new HashSet<>(Set.of(adminRole)))
             .build());
 
-        emp = userRepo.save(User.builder()
+        emp = userRepo.save(User.builder().worksite(site)
             .employeeId("200002")
             .email("owen.dev@example.test")
             .password(passwordEncoder.encode("OwenDev#2026!"))

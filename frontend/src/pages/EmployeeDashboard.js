@@ -1,3 +1,4 @@
+import TelegramSettings from "./TelegramSettings";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { employeeService } from "../services/employeeService";
 import { captureFreshLocation } from "../services/locationHelper";
@@ -186,7 +187,7 @@ const EmployeeDashboard = ({ user, onLogout }) => {
     if (clockBusy) return;
     setClockBusy(true);
     try {
-      const locationPayload = await captureFreshLocation({ maxAccuracyMeters: 50 });
+      const locationPayload = await captureFreshLocation();
       if (!todayRecord?.clockInTime) {
         const { data } = await employeeService.clockIn(locationPayload);
         setTodayRecord(data);
@@ -764,6 +765,7 @@ const EmployeeDashboard = ({ user, onLogout }) => {
                   <h2 className="text-2xl font-bold" style={{ color: "#3d2b1f" }}>My Profile</h2>
                 </ScrollReveal>
 
+                <TelegramSettings />
                 {/* Profile Header Card */}
                 <StaggerItem>
                   <Card className="border-0 shadow-md overflow-hidden" style={{ background: "#fffbf7" }}>

@@ -9,7 +9,13 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
   <title>HRMS — Human Resource Management</title>
   <!-- LordIcon animated icons -->
-  <script src="https://cdn.lordicon.com/lordicon.js"></script>
+  <script>
+    if (!['/telegram', '/mini-app'].includes(location.pathname.replace(/\/$/, ''))) {
+      const icons = document.createElement('script');
+      icons.src = 'https://cdn.lordicon.com/lordicon.js';
+      document.head.appendChild(icons);
+    }
+  </script>
 </head>
 <body>
   <div id="root"></div>

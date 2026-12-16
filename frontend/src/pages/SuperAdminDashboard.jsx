@@ -1,3 +1,4 @@
+import CorrectionPanel from "./CorrectionPanel";
 import React, { useEffect, useState, useCallback } from 'react';
 import { superAdminService } from '../services/superAdminService';
 
@@ -14,7 +15,7 @@ export default function SuperAdminDashboard({ user, onLogout }) {
     try {
       const [sitesRes, unassignedRes] = await Promise.all([
         superAdminService.listWorksites(),
-        superAdminService.listUnassignedUsers(),
+        superAdminService.listAssignableUsers(),
       ]);
       setWorksites(sitesRes.data || []);
       setUnassigned(unassignedRes.data || []);
@@ -32,14 +33,17 @@ export default function SuperAdminDashboard({ user, onLogout }) {
     setErrorMsg('');
     setStatusMsg('');
     try {
-      await superAdminService.createWorksite({
+      const save = siteForm.id
+        ? data => superAdminService.updateWorksite(siteForm.id, data)
+        : superAdminService.createWorksite;
+      await save({
         name: siteForm.name,
         latitude: Number(siteForm.latitude),
         longitude: Number(siteForm.longitude),
         geofenceRadiusMeters: Number(siteForm.geofenceRadiusMeters || 100),
       });
       setSiteForm({ name: '', latitude: '', longitude: '', geofenceRadiusMeters: '100' });
-      setStatusMsg('Worksite created.');
+      setStatusMsg(siteForm.id ? 'Worksite updated.' : 'Worksite created.');
       loadData();
     } catch (err) {
       setErrorMsg(err.message || 'Failed to create worksite');
@@ -70,7 +74,7 @@ export default function SuperAdminDashboard({ user, onLogout }) {
     setStatusMsg('');
     try {
       await superAdminService.assignUserWorksite(userId, Number(worksiteId));
-      setStatusMsg('Employee worksite assigned.');
+      setStatusMsg('Worksite assigned.');
       loadData();
     } catch (err) {
       setErrorMsg(err.message || 'Failed to assign worksite');
@@ -113,7 +117,7 @@ export default function SuperAdminDashboard({ user, onLogout }) {
 
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <div className="rounded-2xl p-6 shadow-md" style={{ background: '#fffbf7' }}>
-            <h2 className="mb-4 text-lg font-bold">Create Worksite</h2>
+            <h2 className="mb-4 text-lg font-bold">{siteForm.id ? 'Edit Worksite' : 'Create Worksite'}</h2>
             <form onSubmit={handleCreateSite} className="space-y-3">
               <input
                 className="w-full rounded-lg border px-3 py-2 text-sm"
@@ -142,24 +146,16 @@ export default function SuperAdminDashboard({ user, onLogout }) {
                   required
                 />
               </div>
-              <input
-                className="w-full rounded-lg border px-3 py-2 text-sm"
-                type="number"
-                step="any"
-                max="100"
-                min="1"
-                placeholder="Geofence radius (metres, max 100)"
-                value={siteForm.geofenceRadiusMeters}
-                onChange={(e) => setSiteForm({ ...siteForm, geofenceRadiusMeters: e.target.value })}
-                required
-              />
+              <p className="text-sm">Attendance requires distance plus GPS uncertainty within 100 metres.</p>
               <button
                 type="submit"
                 className="w-full rounded-xl py-2.5 text-sm font-semibold text-white cursor-pointer"
                 style={{ background: '#9a0002' }}
               >
-                Create Worksite
+                {siteForm.id ? 'Save changes' : 'Create Worksite'}
               </button>
+              {siteForm.id && <button type="button" className="text-sm" onClick={() =>
+                setSiteForm({ name: '', latitude: '', longitude: '' })}>Cancel edit</button>}
             </form>
             <div className="mt-5 space-y-2">
               <h3 className="text-xs font-semibold uppercase" style={{ color: '#8b7355' }}>
@@ -168,7 +164,14 @@ export default function SuperAdminDashboard({ user, onLogout }) {
               {worksites.map((s) => (
                 <div key={s.id} className="flex items-center justify-between rounded-lg border px-3 py-2 text-xs">
                   <span className="font-semibold">{s.name}</span>
-                  <span style={{ color: '#8b7355' }}>Radius: {s.geofenceRadiusMeters}m</span>
+                  <button onClick={() => setSiteForm(s)} className="font-semibold text-[#9a0002]">Edit</button>
+                  <button className="rounded border px-2 py-1" onClick={async () => {
+                    try {
+                      await superAdminService.updateWorksite(s.id, { active: !s.active });
+                      setStatusMsg(s.active ? 'Worksite disabled.' : 'Worksite enabled.');
+                      await loadData();
+                    } catch (error) { setErrorMsg(error.message); }
+                  }}>{s.active ? 'Disable' : 'Enable'}</button>
                 </div>
               ))}
             </div>
@@ -216,8 +219,8 @@ export default function SuperAdminDashboard({ user, onLogout }) {
                 required
               >
                 <option value="">Select worksite...</option>
-                {worksites.map((s) => (
-                  <option key={s.id} value={s.id}>
+                {worksites.filter(s => s.active).map((s) => (
+                    <option key={s.id} value={s.id}>
                     {s.name}
                   </option>
                 ))}
@@ -234,10 +237,11 @@ export default function SuperAdminDashboard({ user, onLogout }) {
         </div>
 
         <div className="rounded-2xl p-6 shadow-md" style={{ background: '#fffbf7' }}>
-          <h2 className="mb-3 text-lg font-bold">Unassigned Users ({unassigned.length})</h2>
+          <CorrectionPanel review />
+          <h2 className="mb-3 mt-6 text-lg font-bold">Site assignments ({unassigned.length})</h2>
           {unassigned.length === 0 ? (
             <p className="text-sm" style={{ color: '#8b7355' }}>
-              All accounts are assigned to a worksite.
+              Create an HR account to start assigning employees.
             </p>
           ) : (
             <div className="space-y-2">
@@ -248,7 +252,7 @@ export default function SuperAdminDashboard({ user, onLogout }) {
                       {u.firstName} {u.lastName} ({u.email})
                     </p>
                     <p className="text-xs" style={{ color: '#8b7355' }}>
-                      Roles: {(u.roles || []).join(', ')}
+                      {u.accountType === 'ROLE_EMPLOYEE' ? 'Employee' : 'Site HR'} &middot; {u.worksite?.name || "Needs assignment"}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -258,8 +262,8 @@ export default function SuperAdminDashboard({ user, onLogout }) {
                       onChange={(e) => setAssignMap({ ...assignMap, [u.id]: e.target.value })}
                     >
                       <option value="">Choose worksite...</option>
-                      {worksites.map((s) => (
-                        <option key={s.id} value={s.id}>
+                      {worksites.filter(s => s.active).map((s) => (
+                    <option key={s.id} value={s.id}>
                           {s.name}
                         </option>
                       ))}
@@ -272,6 +276,15 @@ export default function SuperAdminDashboard({ user, onLogout }) {
                     >
                       Assign
                     </button>
+                    {u.accountType === 'ROLE_EMPLOYEE' && <button type="button" className="rounded-lg border px-3 py-1.5 text-xs"
+                      onClick={async () => {
+                        const reason = window.prompt('After verifying employee identity, record the recovery reason to revoke Telegram access.');
+                        if (!reason?.trim()) return;
+                        try {
+                          await superAdminService.revokeTelegram(u.id, reason);
+                          setStatusMsg('Telegram access revoked. The employee can now link again.');
+                        } catch (error) { setErrorMsg(error.message); }
+                      }}>Revoke Telegram</button>}
                   </div>
                 </div>
               ))}

@@ -31,7 +31,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:M3TelegramIntegrationTest;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class M3TelegramIntegrationTest {
@@ -251,7 +251,7 @@ class M3TelegramIntegrationTest {
 
         // 2. Forged Mini App initData rejected (401)
         String forgedInitData = buildSignedInitData(777001L, "lina_tg", Instant.now().getEpochSecond(), "wrong-bot-token");
-        mockMvc.perform(get("/api/v1/telegram/mini-app/status")
+        mockMvc.perform(post("/api/v1/telegram/mini-app/session")
                 .header("X-Telegram-Init-Data", forgedInitData))
             .andExpect(status().isUnauthorized());
 
@@ -264,8 +264,21 @@ class M3TelegramIntegrationTest {
             "capturedAt", Instant.now().toString(),
             "idempotencyKey", "tg-retry-key-01"
         ));
+        String exchange = "/api/v1/telegram/mini-app/session";
+        String proofHeader = "X-Telegram-Init-Data";
+        mockMvc.perform(post(exchange).header(proofHeader, validInitData + "&user=duplicate"))
+            .andExpect(status().isUnauthorized());
+        mockMvc.perform(post(exchange).header(proofHeader, buildSignedInitData(777001L, "lina_tg",
+            Instant.now().minusSeconds(1000).getEpochSecond(), TEST_BOT_TOKEN))).andExpect(status().isUnauthorized());
+        var result = mockMvc.perform(post(exchange).header(proofHeader, validInitData))
+            .andExpect(status().isOk()).andReturn();
+        String session = objectMapper.readTree(result.getResponse().getContentAsString()).get("session").asText();
+        mockMvc.perform(post(exchange).header(proofHeader, validInitData)).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/telegram/mini-app/status").header(proofHeader, validInitData))
+            .andExpect(status().isUnauthorized());
+
         MvcResult firstIn = mockMvc.perform(post("/api/v1/telegram/mini-app/clock-in")
-                .header("X-Telegram-Init-Data", validInitData)
+                .header("X-Telegram-Session", session)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(clockInBody))
             .andExpect(status().isOk())
@@ -276,18 +289,25 @@ class M3TelegramIntegrationTest {
 
         // Retry with same idempotencyKey returns same attendance record
         mockMvc.perform(post("/api/v1/telegram/mini-app/clock-in")
-                .header("X-Telegram-Init-Data", validInitData)
+                .header("X-Telegram-Session", session)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(clockInBody))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(attId));
         assertThat(attendanceRepo.count()).isEqualTo(1);
 
+        mockMvc.perform(post("/api/v1/telegram/mini-app/clock-out")
+            .header("X-Telegram-Session", session).contentType(MediaType.APPLICATION_JSON)
+            .content(clockInBody.replace("15.0", "101.0"))).andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/v1/telegram/mini-app/clock-out")
+            .header("X-Telegram-Session", session).contentType(MediaType.APPLICATION_JSON)
+            .content(clockInBody)).andExpect(status().isOk()).andExpect(jsonPath("$.clockOutTime").exists());
+
         // 4. Deactivated account is blocked from Mini App
         lina.setActive(false);
         userRepo.save(lina);
         mockMvc.perform(get("/api/v1/telegram/mini-app/status")
-                .header("X-Telegram-Init-Data", validInitData))
+                .header("X-Telegram-Session", session))
             .andExpect(status().isForbidden());
 
         // 5. Reactivate and unlink -> Mini App access is revoked
@@ -299,7 +319,7 @@ class M3TelegramIntegrationTest {
             .andExpect(jsonPath("$.linked").value(false));
 
         mockMvc.perform(get("/api/v1/telegram/mini-app/status")
-                .header("X-Telegram-Init-Data", validInitData))
+                .header("X-Telegram-Session", session))
             .andExpect(status().isForbidden());
     }
 }

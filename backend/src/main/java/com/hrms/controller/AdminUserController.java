@@ -13,8 +13,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
@@ -32,54 +30,37 @@ public class AdminUserController {
     private final PasswordEncoder encoder;
     private final ActivityLogService activityLogService;
 
-    private User actingUser(UserDetails ud) {
-        return userRepo.findByEmail(ud.getUsername())
-            .orElseThrow(() -> new RuntimeException("User not found"));
-    }
+    private final com.hrms.service.SiteAccess access;
 
     @GetMapping
-    public ResponseEntity<Page<AdminUserResponse>> getUsers(@RequestParam(required = false) String search, Pageable page) {
-        Page<User> users;
-        if (search == null || search.isBlank()) {
-            users = userRepo.findAll(page);
-        } else {
-            users = userRepo
-                .findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCaseOrEmailContainingIgnoreCase(
-                    search, search, search, page);
-        }
-        return ResponseEntity.ok(users.map(AdminUserResponse::from));
+    public ResponseEntity<Page<AdminUserResponse>> getUsers(@RequestParam(defaultValue = "") String search, Pageable page) {
+        String term = "%" + search.trim().toLowerCase(java.util.Locale.ROOT) + "%";
+        return ResponseEntity.ok(userRepo.employees(access.hrSite().getId(), Role.RoleName.ROLE_EMPLOYEE,
+            term, page).map(AdminUserResponse::from));
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<AdminUserResponse> getUser(@PathVariable Long id) {
-        User user = userRepo.findById(id).orElseThrow(() -> new RuntimeException("User not found"));
+        User user = access.employee(id);
         return ResponseEntity.ok(AdminUserResponse.from(user));
     }
 
+    private void validateEmployeeFields(CreateUserRequest req) {
+        if (req.getWorksiteId() != null || (StringUtils.hasText(req.getRole()) && !"ROLE_EMPLOYEE".equals(req.getRole()))) {
+            throw new AccessDeniedException("HR cannot set a site or change roles");
+        }
+    }
+
     @PostMapping
-    public ResponseEntity<AdminUserResponse> createUser(@AuthenticationPrincipal UserDetails ud,
-                                                        @RequestBody CreateUserRequest req) {
-        User actor = actingUser(ud);
-        Worksite actorSite = actor.getWorksite();
-        if (actorSite == null || !Boolean.TRUE.equals(actorSite.getActive())) {
-            throw new AccessDeniedException(
-                "HR administrator must be assigned to an active worksite before creating employees");
-        }
+    public ResponseEntity<AdminUserResponse> createUser(@RequestBody CreateUserRequest req) {
+        Worksite actorSite = access.hrSite();
+        validateEmployeeFields(req);
 
-        // HR may only create normal employees (ROLE_EMPLOYEE)
-        Role.RoleName requestedRole = StringUtils.hasText(req.getRole())
-            ? Role.RoleName.valueOf(req.getRole().trim())
-            : Role.RoleName.ROLE_EMPLOYEE;
-        if (requestedRole != Role.RoleName.ROLE_EMPLOYEE) {
-            throw new AccessDeniedException("HR administrators can only create standard employee accounts");
+        if (!StringUtils.hasText(req.getEmail()) || !StringUtils.hasText(req.getPassword())
+                || !StringUtils.hasText(req.getFirstName()) || !StringUtils.hasText(req.getLastName())) {
+            throw new IllegalArgumentException("Name, email and password are required");
         }
-
-        // HR may only create employees at their own assigned worksite
-        if (req.getWorksiteId() != null && !req.getWorksiteId().equals(actorSite.getId())) {
-            throw new AccessDeniedException("HR administrators can only create employees at their own assigned worksite");
-        }
-
-        if (userRepo.existsByEmail(req.getEmail()))
+        if (userRepo.existsByEmail(req.getEmail().trim().toLowerCase(java.util.Locale.ROOT)))
             throw new RuntimeException("Email already exists");
         if (req.getEmployeeId() != null && !req.getEmployeeId().isBlank()
                 && userRepo.findByEmployeeId(req.getEmployeeId()).isPresent())
@@ -88,7 +69,7 @@ public class AdminUserController {
         Role role = roleRepo.findByName(Role.RoleName.ROLE_EMPLOYEE).orElseThrow();
         User user = User.builder()
             .employeeId(req.getEmployeeId())
-            .email(req.getEmail())
+            .email(req.getEmail().trim().toLowerCase(java.util.Locale.ROOT))
             .password(encoder.encode(req.getPassword()))
             .firstName(req.getFirstName())
             .lastName(req.getLastName())
@@ -112,7 +93,7 @@ public class AdminUserController {
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deactivateUser(@PathVariable Long id) {
-        User user = userRepo.findById(id).orElseThrow(() -> new RuntimeException("User not found"));
+        User user = access.employee(id);
         user.setActive(false);
         userRepo.save(user);
         activityLogService.log("Employee " + user.getFirstName() + " " + user.getLastName() + " deactivated", "USER");
@@ -121,23 +102,9 @@ public class AdminUserController {
 
     @PutMapping("/{id}")
     public ResponseEntity<AdminUserResponse> updateUser(@PathVariable Long id,
-                                                        @AuthenticationPrincipal UserDetails ud,
                                                         @RequestBody CreateUserRequest req) {
-        User actor = actingUser(ud);
-        User user = userRepo.findById(id).orElseThrow(() -> new RuntimeException("User not found"));
-
-        if (req.getWorksiteId() != null) {
-            if (actor.getWorksite() == null || !req.getWorksiteId().equals(actor.getWorksite().getId())) {
-                throw new AccessDeniedException("Only Super Admin can reassign users across worksites");
-            }
-        }
-        if (req.getRole() != null && !req.getRole().isBlank()) {
-            Role.RoleName requestedRole = Role.RoleName.valueOf(req.getRole().trim());
-            if (requestedRole == Role.RoleName.ROLE_SUPER_ADMIN || requestedRole == Role.RoleName.ROLE_HR_ADMIN) {
-                throw new AccessDeniedException("HR administrators cannot grant administrative roles");
-            }
-        }
-
+        User user = access.employee(id);
+        validateEmployeeFields(req);
         user.setFirstName(req.getFirstName());
         user.setLastName(req.getLastName());
         user.setPhone(req.getPhone());
@@ -156,11 +123,6 @@ public class AdminUserController {
         if (req.getPassword() != null && !req.getPassword().isBlank()) {
             user.setPassword(encoder.encode(req.getPassword()));
         }
-        if (req.getRole() != null && !req.getRole().isBlank()) {
-            Role role = roleRepo.findByName(Role.RoleName.valueOf(req.getRole())).orElseThrow();
-            user.getRoles().clear();
-            user.getRoles().add(role);
-        }
         User saved = userRepo.save(user);
         activityLogService.log("Employee " + saved.getFirstName() + " " + saved.getLastName() + " details updated", "USER");
         return ResponseEntity.ok(AdminUserResponse.from(saved));
@@ -168,34 +130,24 @@ public class AdminUserController {
 
     @PutMapping("/{id}/activate")
     public ResponseEntity<AdminUserResponse> activateUser(@PathVariable Long id) {
-        User user = userRepo.findById(id).orElseThrow(() -> new RuntimeException("User not found"));
+        User user = access.employee(id);
         user.setActive(true);
         return ResponseEntity.ok(AdminUserResponse.from(userRepo.save(user)));
     }
 
     @PutMapping("/{id}/role")
-    public ResponseEntity<AdminUserResponse> updateRole(@PathVariable Long id, @RequestBody RoleRequest req) {
-        User user = userRepo.findById(id).orElseThrow(() -> new RuntimeException("User not found"));
-        Role.RoleName requestedRole = Role.RoleName.valueOf(req.getRole().trim());
-        if (requestedRole == Role.RoleName.ROLE_SUPER_ADMIN || requestedRole == Role.RoleName.ROLE_HR_ADMIN) {
-            throw new AccessDeniedException("HR administrators cannot grant administrative roles");
-        }
-        Role role = roleRepo.findByName(requestedRole).orElseThrow();
-        user.getRoles().clear();
-        user.getRoles().add(role);
-        return ResponseEntity.ok(AdminUserResponse.from(userRepo.save(user)));
+    public void updateRole(@PathVariable Long id) {
+        throw new AccessDeniedException("HR cannot change roles");
     }
 
     @PutMapping("/{id}/reset-password")
     public ResponseEntity<Void> resetPassword(@PathVariable Long id, @RequestBody ResetPwdRequest req) {
-        User user = userRepo.findById(id).orElseThrow(() -> new RuntimeException("User not found"));
+        User user = access.employee(id);
         user.setPassword(encoder.encode(req.getNewPassword()));
         userRepo.save(user);
         return ResponseEntity.ok().build();
     }
 
-    @lombok.Data
-    public static class RoleRequest { private String role; }
 
     @lombok.Data
     public static class ResetPwdRequest { private String newPassword; }

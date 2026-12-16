@@ -44,7 +44,7 @@ public class TelegramBotAndMiniAppController {
         }
 
         String text = message.get("text").asText("").trim();
-        if (!text.startsWith("/start")) {
+        if (!text.startsWith("/start ")) {
             return ResponseEntity.ok(Map.of("ok", true, "ignored", true));
         }
 
@@ -65,16 +65,23 @@ public class TelegramBotAndMiniAppController {
     /**
      * Returns Mini App attendance status for the cryptographically verified Telegram user.
      */
+    @PostMapping("/mini-app/session")
+    public Map<String, Object> exchange(@RequestHeader(value = "X-Telegram-Init-Data", required = false) String proof) {
+        return telegramService.exchange(proof);
+    }
+
+    @org.springframework.transaction.annotation.Transactional
     @GetMapping("/mini-app/status")
     public ResponseEntity<Map<String, Object>> getMiniAppStatus(
-            @RequestHeader(value = "X-Telegram-Init-Data", required = false) String initData) {
-        User user = telegramService.resolveActiveLinkedUser(initData);
+            @RequestHeader(value = "X-Telegram-Session", required = false) String session) {
+        User user = telegramService.resolveActiveLinkedUser(session);
         Attendance today = attendanceService.findByUserAndDate(user.getId(), LocalDate.now());
 
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("employee", UserSummaryResponse.from(user));
-        resp.put("worksiteAssigned", user.getWorksite() != null);
-        resp.put("worksiteNotice", user.getWorksite() == null
+        boolean assigned = user.getWorksite() != null && Boolean.TRUE.equals(user.getWorksite().getActive());
+        resp.put("worksiteAssigned", assigned);
+        resp.put("worksiteNotice", !assigned
             ? "You are not assigned to a worksite yet. Please contact your Super Admin to assign your worksite."
             : null);
         resp.put("today", AttendanceResponse.from(today));
@@ -85,11 +92,12 @@ public class TelegramBotAndMiniAppController {
      * Mini App check-in: verifies Telegram initData on the server (ignoring any client-supplied user ID)
      * and delegates to the single authoritative AttendanceService.
      */
+    @org.springframework.transaction.annotation.Transactional
     @PostMapping("/mini-app/clock-in")
     public ResponseEntity<AttendanceResponse> miniAppClockIn(
-            @RequestHeader(value = "X-Telegram-Init-Data", required = false) String initData,
+            @RequestHeader(value = "X-Telegram-Session", required = false) String session,
             @RequestBody(required = false) LocationAttendanceRequest req) {
-        User user = telegramService.resolveActiveLinkedUser(initData);
+        User user = telegramService.resolveActiveLinkedUser(session);
         return ResponseEntity.ok(AttendanceResponse.from(
             attendanceService.clockIn(user.getId(), req, "TELEGRAM")));
     }
@@ -97,11 +105,12 @@ public class TelegramBotAndMiniAppController {
     /**
      * Mini App check-out: verifies Telegram initData on the server and delegates to AttendanceService.
      */
+    @org.springframework.transaction.annotation.Transactional
     @PostMapping("/mini-app/clock-out")
     public ResponseEntity<AttendanceResponse> miniAppClockOut(
-            @RequestHeader(value = "X-Telegram-Init-Data", required = false) String initData,
+            @RequestHeader(value = "X-Telegram-Session", required = false) String session,
             @RequestBody(required = false) LocationAttendanceRequest req) {
-        User user = telegramService.resolveActiveLinkedUser(initData);
+        User user = telegramService.resolveActiveLinkedUser(session);
         return ResponseEntity.ok(AttendanceResponse.from(
             attendanceService.clockOut(user.getId(), req, "TELEGRAM")));
     }

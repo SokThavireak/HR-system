@@ -2,13 +2,38 @@ import React, { useEffect, useState, useCallback } from 'react';
 import api from '../services/api';
 import { captureFreshLocation } from '../services/locationHelper';
 
+// Keep the attendance credential only in this Mini App instance. Share a single
+// exchange promise across duplicate React mounts and concurrent status requests.
+let exchange;
+async function attendanceHeaders() {
+  if (!exchange) exchange = (async () => {
+    if (!window.Telegram?.WebApp) {
+      await new Promise((resolve, reject) => {
+        const sdk = document.createElement('script');
+        sdk.src = 'https://telegram.org/js/telegram-web-app.js';
+        sdk.onload = resolve;
+        sdk.onerror = () => reject(new Error('Unable to load Telegram. Reopen the Mini App.'));
+        document.head.appendChild(sdk);
+      });
+    }
+    const app = window.Telegram?.WebApp;
+    if (!app?.initData) throw new Error('Open attendance from your Telegram bot menu.');
+    app.ready();
+    const { data } = await api.post('/telegram/mini-app/session', {}, {
+      headers: { 'X-Telegram-Init-Data': app.initData }
+    });
+    return { 'X-Telegram-Session': data.session };
+  })();
+  return exchange;
+}
+
 /**
  * Telegram Mini App attendance screen.
  * Sends Telegram WebApp initData to the backend for cryptographic HMAC-SHA256 verification.
  * Requests a fresh phone location on every attendance tap and confirms success only after persistence.
  */
 export default function TelegramMiniAppPage() {
-  const initData = window.Telegram?.WebApp?.initData || '';
+
   const [statusData, setStatusData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -20,7 +45,7 @@ export default function TelegramMiniAppPage() {
     setError('');
     try {
       const { data } = await api.get('/telegram/mini-app/status', {
-        headers: { 'X-Telegram-Init-Data': initData },
+        headers: await attendanceHeaders(),
       });
       setStatusData(data);
     } catch (err) {
@@ -28,12 +53,9 @@ export default function TelegramMiniAppPage() {
     } finally {
       setLoading(false);
     }
-  }, [initData]);
+  }, []);
 
   useEffect(() => {
-    if (window.Telegram?.WebApp?.ready) {
-      window.Telegram.WebApp.ready();
-    }
     loadStatus();
   }, [loadStatus]);
 
@@ -44,10 +66,10 @@ export default function TelegramMiniAppPage() {
     setError('');
     try {
       // Request a fresh GPS reading on every tap (maximumAge: 0)
-      const locationPayload = await captureFreshLocation({ maxAccuracyMeters: 50 });
+      const locationPayload = await captureFreshLocation();
       const endpoint = action === 'in' ? '/telegram/mini-app/clock-in' : '/telegram/mini-app/clock-out';
       const { data } = await api.post(endpoint, locationPayload, {
-        headers: { 'X-Telegram-Init-Data': initData },
+        headers: await attendanceHeaders(),
       });
       // Confirm success ONLY after persisted backend response
       setMessage(

@@ -13,11 +13,6 @@ app:
   jwt:
     secret: test-ephemeral-jwt-signing-key-at-least-32-bytes-long-001
     expiration: 3600000
-  attendance:
-    max-distance-meters: 100.0
-    max-accuracy-meters: 50.0
-    max-reading-age-seconds: 60
-    max-future-skew-seconds: 15
   telegram:
     bot-token: 999999999:TEST_EPHEMERAL_BOT_TOKEN_NOT_REAL
     bot-username: hrms_test_bot

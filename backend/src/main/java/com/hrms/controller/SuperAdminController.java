@@ -36,6 +36,24 @@ public class SuperAdminController {
     private final PasswordEncoder passwordEncoder;
     private final ActivityLogService activityLogService;
 
+    private final com.hrms.service.TelegramService telegram;
+    private final com.hrms.service.SiteAccess access;
+
+    public record Recovery(String reason) {}
+
+    @PostMapping("/users/{id}/revoke-telegram")
+    @org.springframework.transaction.annotation.Transactional
+    public void revoke(@PathVariable Long id, @RequestBody Recovery input) {
+        if (input.reason() == null || input.reason().isBlank() || input.reason().length() > 120)
+            throw new IllegalArgumentException("Provide a verified recovery reference (up to 120 characters)");
+        User employee = userRepo.findByIdForUpdate(id).orElseThrow();
+        if (!com.hrms.service.SiteAccess.onlyRole(employee, Role.RoleName.ROLE_EMPLOYEE))
+            throw new IllegalArgumentException("Employee account required");
+        telegram.unlinkTelegram(id);
+        activityLogService.log("Telegram revoked by " + access.actor().getId() + " for " + id
+            + " reason " + input.reason().trim(), "SECURITY");
+    }
+
     @GetMapping("/worksites")
     public ResponseEntity<List<WorksiteResponse>> listWorksites() {
         return ResponseEntity.ok(
@@ -52,8 +70,8 @@ public class SuperAdminController {
             throw new RuntimeException("Worksite already exists: " + cleanName);
         }
         double radius = req.getGeofenceRadiusMeters() != null ? req.getGeofenceRadiusMeters() : 100.0;
-        if (!Double.isFinite(radius) || radius <= 0.0 || radius > 100.0) {
-            throw new IllegalArgumentException("geofenceRadiusMeters must be > 0 and <= 100.0 metres");
+        if (radius != 100.0) {
+            throw new IllegalArgumentException("geofenceRadiusMeters must be 100 metres");
         }
 
         Worksite site = Worksite.builder()
@@ -88,8 +106,8 @@ public class SuperAdminController {
         }
         if (req.getGeofenceRadiusMeters() != null) {
             double radius = req.getGeofenceRadiusMeters();
-            if (!Double.isFinite(radius) || radius <= 0.0 || radius > 100.0) {
-                throw new IllegalArgumentException("geofenceRadiusMeters must be > 0 and <= 100.0 metres");
+            if (radius != 100.0) {
+                throw new IllegalArgumentException("geofenceRadiusMeters must be 100 metres");
             }
             site.setGeofenceRadiusMeters(radius);
         }
@@ -143,10 +161,30 @@ public class SuperAdminController {
         return ResponseEntity.ok(AdminUserResponse.from(saved));
     }
 
+    private boolean assignable(User user) {
+        return com.hrms.service.SiteAccess.onlyRole(user, Role.RoleName.ROLE_EMPLOYEE)
+            || com.hrms.service.SiteAccess.onlyRole(user, Role.RoleName.ROLE_HR_ADMIN);
+    }
+
+    public record Assignment(Long id, String employeeId, String firstName, String lastName, String email,
+            Role.RoleName accountType, com.hrms.dto.WorksiteSummaryResponse worksite) {
+        static Assignment of(User user) {
+            return new Assignment(user.getId(), user.getEmployeeId(), user.getFirstName(), user.getLastName(),
+                user.getEmail(), user.getRoles().iterator().next().getName(),
+                com.hrms.dto.WorksiteSummaryResponse.from(user.getWorksite()));
+        }
+    }
+
+    @GetMapping("/users")
+    public List<Assignment> listAssignable() {
+        return userRepo.findAll().stream().filter(this::assignable)
+            .map(Assignment::of).toList();
+    }
+
     @GetMapping("/users/unassigned")
     public ResponseEntity<List<AdminUserResponse>> listUnassignedUsers() {
         return ResponseEntity.ok(
-            userRepo.findByWorksiteIsNullOrderByCreatedAtDesc().stream()
+            userRepo.findByWorksiteIsNullOrderByCreatedAtDesc().stream().filter(this::assignable)
                 .map(AdminUserResponse::from)
                 .collect(Collectors.toList()));
     }
@@ -163,6 +201,9 @@ public class SuperAdminController {
             .orElseThrow(() -> new RuntimeException("Worksite not found"));
         if (!Boolean.TRUE.equals(site.getActive())) {
             throw new IllegalArgumentException("Cannot assign user to an inactive worksite");
+        }
+        if (!assignable(user)) {
+            throw new IllegalArgumentException("Only employee and HR accounts may be assigned");
         }
         user.setWorksite(site);
         User saved = userRepo.save(user);

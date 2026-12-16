@@ -46,6 +46,7 @@ public class SuperAdminBootstrapper implements CommandLineRunner {
     private String superAdminLastName;
 
     @Override
+    @org.springframework.transaction.annotation.Transactional
     public void run(String... args) {
         boolean hasEmail = StringUtils.hasText(superAdminEmail);
         boolean hasPassword = StringUtils.hasText(superAdminPassword);
@@ -63,14 +64,13 @@ public class SuperAdminBootstrapper implements CommandLineRunner {
         }
 
         String normalizedEmail = superAdminEmail.trim().toLowerCase();
-        if (userRepo.existsByEmail(normalizedEmail)) {
-            log.info("[SuperAdminBootstrapper] Super Admin account already exists; preserving existing credentials.");
+        Role superAdminRole = roleRepo.lockByName(Role.RoleName.ROLE_SUPER_ADMIN).orElseThrow();
+        if (userRepo.existsByRoles_Name(Role.RoleName.ROLE_SUPER_ADMIN)) {
             return;
         }
-
-        Role superAdminRole = roleRepo.findByName(Role.RoleName.ROLE_SUPER_ADMIN)
-            .orElseThrow(() -> new IllegalStateException("ROLE_SUPER_ADMIN not initialized"));
-
+        if (userRepo.existsByEmail(normalizedEmail)) {
+            throw new IllegalStateException("Bootstrap requires an unused account email");
+        }
         User superAdmin = User.builder()
             .email(normalizedEmail)
             .password(passwordEncoder.encode(superAdminPassword))

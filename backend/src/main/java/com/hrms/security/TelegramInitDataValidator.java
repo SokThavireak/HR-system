@@ -58,7 +58,7 @@ public class TelegramInitDataValidator {
         }
 
         long nowEpoch = Instant.now().getEpochSecond();
-        if (authDateEpoch > nowEpoch + 30) {
+        if (authDateEpoch < 1 || authDateEpoch > nowEpoch) {
             throw new BadCredentialsException("Telegram initData auth_date is in the future");
         }
         if (nowEpoch - authDateEpoch > telegramProperties.getInitDataMaxAgeSeconds()) {
@@ -90,14 +90,14 @@ public class TelegramInitDataValidator {
         }
         try {
             JsonNode userNode = objectMapper.readTree(userJson);
-            if (!userNode.hasNonNull("id")) {
+            if (!userNode.path("id").isIntegralNumber() || !userNode.path("id").canConvertToLong() || userNode.path("id").asLong() <= 0) {
                 throw new BadCredentialsException("Missing Telegram user ID in verified initData");
             }
             long telegramUserId = userNode.get("id").asLong();
             String username = userNode.hasNonNull("username") ? userNode.get("username").asText() : null;
             String firstName = userNode.hasNonNull("first_name") ? userNode.get("first_name").asText() : null;
             String lastName = userNode.hasNonNull("last_name") ? userNode.get("last_name").asText() : null;
-            return new VerifiedTelegramUser(telegramUserId, username, firstName, lastName);
+            return new VerifiedTelegramUser(telegramUserId, username, firstName, lastName, computedHex, authDateEpoch);
         } catch (BadCredentialsException e) {
             throw e;
         } catch (Exception e) {
@@ -110,10 +110,10 @@ public class TelegramInitDataValidator {
         for (String pair : query.split("&")) {
             if (pair.isEmpty()) continue;
             int idx = pair.indexOf('=');
-            if (idx <= 0) continue;
+            if (idx <= 0) throw new BadCredentialsException("Malformed Telegram field");
             String key = URLDecoder.decode(pair.substring(0, idx), StandardCharsets.UTF_8);
             String value = URLDecoder.decode(pair.substring(idx + 1), StandardCharsets.UTF_8);
-            result.put(key, value);
+            if (key.isBlank() || result.putIfAbsent(key, value) != null) throw new BadCredentialsException("Duplicate Telegram field");
         }
         return result;
     }
@@ -136,5 +136,5 @@ public class TelegramInitDataValidator {
         return sb.toString();
     }
 
-    public record VerifiedTelegramUser(long telegramUserId, String username, String firstName, String lastName) {}
+    public record VerifiedTelegramUser(long telegramUserId, String username, String firstName, String lastName, String proof, long issuedAt) {}
 }

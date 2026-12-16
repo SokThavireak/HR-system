@@ -22,9 +22,14 @@ public class RoleInitializer implements CommandLineRunner {
     private static final Logger log = LoggerFactory.getLogger(RoleInitializer.class);
 
     private final RoleRepository roleRepo;
+    private final com.hrms.repository.UserRepository users;
 
     @Override
     public void run(String... args) {
+        long lastId = users.findAll().stream().map(com.hrms.entity.User::getEmployeeId)
+            .filter(id -> id != null && id.matches("[0-9]{1,6}") && Integer.parseInt(id) < 800000)
+            .mapToLong(Long::parseLong).max().orElse(0);
+        com.hrms.entity.User.initCounter(lastId);
         ensureRole(RoleName.ROLE_SUPER_ADMIN, "Super Administrator with worksite and HR provisioning access");
         ensureRole(RoleName.ROLE_EMPLOYEE, "Standard employee role");
         ensureRole(RoleName.ROLE_HR_ADMIN, "HR Administrator with full access");

@@ -12,6 +12,12 @@ import java.util.List;
 import java.util.Optional;
 
 public interface AttendanceRepository extends JpaRepository<Attendance, Long> {
+    @Query("select a from Attendance a where a.user.worksite.id = :site "
+        + "and (:id is null or a.id = :id) and (:user is null or a.user.id = :user) "
+        + "and a.date between :start and :end")
+    Page<Attendance> atSite(@Param("site") Long site, @Param("id") Long id, @Param("user") Long user,
+        @Param("start") LocalDate start, @Param("end") LocalDate end, Pageable page);
+
     Optional<Attendance> findByUserIdAndDate(Long userId, LocalDate date);
     boolean existsByUserIdAndDate(Long userId, LocalDate date);
     List<Attendance> findByUserIdAndDateBetweenOrderByDateDesc(Long userId, LocalDate from, LocalDate to);
