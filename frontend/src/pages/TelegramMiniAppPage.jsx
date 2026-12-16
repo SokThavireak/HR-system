@@ -23,7 +23,10 @@ async function attendanceHeaders() {
       headers: { 'X-Telegram-Init-Data': app.initData }
     });
     return { 'X-Telegram-Session': data.session };
-  })();
+  })().catch((err) => {
+    exchange = null;
+    throw err;
+  });
   return exchange;
 }
 
@@ -79,6 +82,9 @@ export default function TelegramMiniAppPage() {
       );
       await loadStatus();
     } catch (err) {
+      if (err?.status === 401 || err?.status === 403) {
+        exchange = null;
+      }
       setError(err.message || 'Attendance action failed. Please retry.');
     } finally {
       setSubmitting(false);

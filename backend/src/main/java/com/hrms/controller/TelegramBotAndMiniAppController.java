@@ -7,6 +7,7 @@ import com.hrms.dto.UserSummaryResponse;
 import com.hrms.entity.Attendance;
 import com.hrms.entity.User;
 import com.hrms.service.AttendanceService;
+import com.hrms.service.TelegramBotApiClient;
 import com.hrms.service.TelegramService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -24,6 +25,7 @@ public class TelegramBotAndMiniAppController {
 
     private final TelegramService telegramService;
     private final AttendanceService attendanceService;
+    private final TelegramBotApiClient botApiClient;
 
     /**
      * Receives Telegram Bot webhook updates for private-chat /start <token> account linking.
@@ -44,14 +46,24 @@ public class TelegramBotAndMiniAppController {
         }
 
         String text = message.get("text").asText("").trim();
+        String chatType = message.has("chat") && message.get("chat").hasNonNull("type")
+            ? message.get("chat").get("type").asText() : "";
+        Long chatId = message.has("chat") && message.get("chat").hasNonNull("id")
+            ? message.get("chat").get("id").asLong() : null;
+
         if (!text.startsWith("/start ")) {
+            if ("private".equalsIgnoreCase(chatType) && chatId != null) {
+                botApiClient.sendPrivateReply(
+                    chatId,
+                    "Use the Attendance menu button to check in or check out. To link your account, open Profile in HR_System and create a one-time link.",
+                    true
+                );
+            }
             return ResponseEntity.ok(Map.of("ok", true, "ignored", true));
         }
 
         String[] parts = text.split("\\s+", 2);
         String token = parts.length > 1 ? parts[1].trim() : "";
-        String chatType = message.has("chat") && message.get("chat").hasNonNull("type")
-            ? message.get("chat").get("type").asText() : "";
         Long telegramUserId = message.has("from") && message.get("from").hasNonNull("id")
             ? message.get("from").get("id").asLong() : null;
         String telegramUsername = message.has("from") && message.get("from").hasNonNull("username")
@@ -59,6 +71,13 @@ public class TelegramBotAndMiniAppController {
 
         Map<String, Object> result = telegramService.consumePrivateChatStartLink(
             token, telegramUserId, telegramUsername, chatType);
+        if (chatId != null) {
+            botApiClient.sendPrivateReply(
+                chatId,
+                "Your Telegram account is now linked to HR_System. Refresh your Profile page, then open the Attendance menu to check in or check out.",
+                true
+            );
+        }
         return ResponseEntity.ok(result);
     }
 
