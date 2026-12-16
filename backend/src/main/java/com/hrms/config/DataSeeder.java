@@ -78,13 +78,15 @@ public class DataSeeder implements CommandLineRunner {
         Role adminRole = roleRepo.findByName(RoleName.ROLE_HR_ADMIN).orElseThrow();
         Role viewerRole = roleRepo.findByName(RoleName.ROLE_HR_VIEWER).orElseThrow();
 
-        User.initCounter(0);
+        String maxExisting = userRepo.findMaxEmployeeId();
+        long startCounter = (maxExisting != null && maxExisting.matches("\\d+")) ? Long.parseLong(maxExisting) : 0L;
+        User.initCounter(startCounter);
 
         // 1. Seed Demo Admin (distinct password, never logged)
         User adminUser = userRepo.findByEmail("admin@hrms.local").orElseGet(() -> {
             String rawPassword = resolvePassword(configuredAdminPassword);
             User admin = User.builder()
-                .employeeId("000001")
+                .employeeId(userRepo.existsByEmployeeId("000001") ? null : "000001")
                 .email("admin@hrms.local")
                 .password(passwordEncoder.encode(rawPassword))
                 .firstName("Admin")
