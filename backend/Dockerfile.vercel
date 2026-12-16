@@ -10,7 +10,6 @@ RUN mvn -B dependency:go-offline
 
 COPY src ./src
 RUN mvn -B package -DskipTests
-RUN java -Djarmode=tools -jar target/hrms-backend-1.0.0.jar extract --layers --destination /extracted
 
 FROM eclipse-temurin:17-jre-jammy AS runtime
 
@@ -19,10 +18,7 @@ RUN groupadd --system spring && \
 
 WORKDIR /app
 
-COPY --from=build --chown=spring:spring /extracted/dependencies/ ./
-COPY --from=build --chown=spring:spring /extracted/spring-boot-loader/ ./
-COPY --from=build --chown=spring:spring /extracted/snapshot-dependencies/ ./
-COPY --from=build --chown=spring:spring /extracted/application/ ./
+COPY --from=build --chown=spring:spring /build/target/hrms-backend-1.0.0.jar app.jar
 
 USER spring:spring
 
@@ -30,4 +26,4 @@ ENV JAVA_TOOL_OPTIONS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
 
 EXPOSE 8080
 
-ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]
+ENTRYPOINT ["java", "-jar", "app.jar"]
