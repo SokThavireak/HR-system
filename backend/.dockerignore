@@ -1,0 +1,11 @@
+# Never include local secrets or build outputs in Docker build context
+.env
+.env.*
+*.env
+*.secret
+secrets/
+target/
+tools/
+.git/
+.mvn/
+*.log
