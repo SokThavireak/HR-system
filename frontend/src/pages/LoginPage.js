@@ -78,28 +78,6 @@ export default function LoginPage({ onLogin }) {
         onLogin(data);
       }
     } catch (err) {
-      // Offline fallback for demo accounts so user can preview and screenshot all pages
-      if (email === "admin@hrms.local" || email === "viewer@hrms.local" || email === "employee@hrms.local") {
-        const isAdmin = email === "admin@hrms.local";
-        const isViewer = email === "viewer@hrms.local";
-        const demoUser = {
-          id: isAdmin ? 1 : (isViewer ? 999 : 2),
-          employeeId: isAdmin ? "000001" : (isViewer ? "999999" : "000002"),
-          email: email,
-          firstName: isAdmin ? "Admin" : (isViewer ? "Viewer" : "Demo"),
-          lastName: "User",
-          department: "Human Resources",
-          position: isAdmin ? "HR Administrator" : (isViewer ? "HR Viewer" : "Software Engineer"),
-          roles: isAdmin ? ["ROLE_HR_ADMIN"] : (isViewer ? ["ROLE_HR_VIEWER"] : ["ROLE_EMPLOYEE"]),
-          token: "demo-portfolio-token",
-        };
-        localStorage.setItem("hrms_token", demoUser.token);
-        localStorage.setItem("hrms_user", JSON.stringify(demoUser));
-        localStorage.setItem("hrms_role", isAdmin || isViewer ? "admin" : "employee");
-        localStorage.setItem("hrms_login_time", String(Date.now()));
-        onLogin(demoUser);
-        return;
-      }
       setError(err.message || "Invalid credentials. Please try again.");
     } finally {
       setLoading(false);
@@ -320,49 +298,6 @@ export default function LoginPage({ onLogin }) {
               <Button type="submit" className="w-full">
                 Sign in
               </Button>
-            </StaggerItem>
-
-            {/* Clear Demo Credentials Box */}
-            <StaggerItem>
-              <div className="mt-4 rounded-xl border border-dashed border-primary/30 bg-white/80 p-3.5 text-xs text-left shadow-sm">
-                <div className="flex items-center justify-between font-semibold text-primary mb-2">
-                  <span>🔑 Demo Logins (Click any button to fill):</span>
-                </div>
-                <div className="space-y-2">
-                  <div 
-                    onClick={() => { setEmail("admin@hrms.local"); setPassword("changeme"); }}
-                    className="p-2 rounded-lg bg-primary/5 hover:bg-primary/10 border border-primary/10 cursor-pointer transition flex items-center justify-between"
-                  >
-                    <div>
-                      <span className="font-bold text-foreground">👑 Admin</span>
-                      <p className="text-[11px] text-muted-foreground">User: <code className="text-primary font-bold">admin@hrms.local</code> | Pass: <code className="text-primary font-bold">changeme</code></p>
-                    </div>
-                    <span className="text-[10px] font-semibold bg-primary text-white px-2 py-0.5 rounded">Use</span>
-                  </div>
-
-                  <div 
-                    onClick={() => { setEmail("viewer@hrms.local"); setPassword("123456789"); }}
-                    className="p-2 rounded-lg bg-primary/5 hover:bg-primary/10 border border-primary/10 cursor-pointer transition flex items-center justify-between"
-                  >
-                    <div>
-                      <span className="font-bold text-foreground">👀 HR Viewer (Read Only)</span>
-                      <p className="text-[11px] text-muted-foreground">User: <code className="text-primary font-bold">viewer@hrms.local</code> | Pass: <code className="text-primary font-bold">123456789</code></p>
-                    </div>
-                    <span className="text-[10px] font-semibold bg-primary text-white px-2 py-0.5 rounded">Use</span>
-                  </div>
-
-                  <div 
-                    onClick={() => { setEmail("employee@hrms.local"); setPassword("123456789"); }}
-                    className="p-2 rounded-lg bg-primary/5 hover:bg-primary/10 border border-primary/10 cursor-pointer transition flex items-center justify-between"
-                  >
-                    <div>
-                      <span className="font-bold text-foreground">💼 Employee (Self Service)</span>
-                      <p className="text-[11px] text-muted-foreground">User: <code className="text-primary font-bold">employee@hrms.local</code> | Pass: <code className="text-primary font-bold">123456789</code></p>
-                    </div>
-                    <span className="text-[10px] font-semibold bg-primary text-white px-2 py-0.5 rounded">Use</span>
-                  </div>
-                </div>
-              </div>
             </StaggerItem>
           </form>
 

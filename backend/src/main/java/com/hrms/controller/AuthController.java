@@ -1,7 +1,6 @@
 package com.hrms.controller;
 
 import com.hrms.dto.*;
-import com.hrms.entity.User;
 import com.hrms.repository.UserRepository;
 import com.hrms.service.AuthService;
 import jakarta.validation.Valid;
@@ -21,11 +20,12 @@ public class AuthController {
     private final UserRepository userRepo;
 
     @GetMapping("/me")
-    public ResponseEntity<?> getCurrentUser(@AuthenticationPrincipal UserDetails ud) {
+    public ResponseEntity<UserProfileResponse> getCurrentUser(@AuthenticationPrincipal UserDetails ud) {
         if (ud == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
         return userRepo.findByEmail(ud.getUsername())
+                .map(UserProfileResponse::from)
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED).build());
     }

@@ -1,19 +1,27 @@
 package com.hrms.controller;
 
-import com.hrms.entity.User;
+import com.hrms.dto.PayrollResponse;
+import com.hrms.dto.PerformanceReviewResponse;
+import com.hrms.dto.UserProfileResponse;
 import com.hrms.entity.Attendance.AttendanceStatus;
+import com.hrms.entity.User;
 import com.hrms.repository.AttendanceRepository;
 import com.hrms.repository.PayrollRepository;
 import com.hrms.repository.PerformanceReviewRepository;
 import com.hrms.repository.UserRepository;
 import com.hrms.service.LeaveService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
+
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/v1/employee")
@@ -35,9 +43,12 @@ public class EmployeeDashboardController {
         User user = currentUser(ud);
         var now = LocalDate.now();
         var startOfMonth = now.withDayOfMonth(1);
-        long presentDays = attendanceRepo.countByUserIdAndStatusAndDateBetween(user.getId(), AttendanceStatus.PRESENT, startOfMonth, now) != null ? attendanceRepo.countByUserIdAndStatusAndDateBetween(user.getId(), AttendanceStatus.PRESENT, startOfMonth, now) : 0;
-        long lateDays = attendanceRepo.countByUserIdAndStatusAndDateBetween(user.getId(), AttendanceStatus.LATE, startOfMonth, now) != null ? attendanceRepo.countByUserIdAndStatusAndDateBetween(user.getId(), AttendanceStatus.LATE, startOfMonth, now) : 0;
-        long absentDays = attendanceRepo.countByUserIdAndStatusAndDateBetween(user.getId(), AttendanceStatus.ABSENT, startOfMonth, now) != null ? attendanceRepo.countByUserIdAndStatusAndDateBetween(user.getId(), AttendanceStatus.ABSENT, startOfMonth, now) : 0;
+        Long presentCount = attendanceRepo.countByUserIdAndStatusAndDateBetween(user.getId(), AttendanceStatus.PRESENT, startOfMonth, now);
+        Long lateCount = attendanceRepo.countByUserIdAndStatusAndDateBetween(user.getId(), AttendanceStatus.LATE, startOfMonth, now);
+        Long absentCount = attendanceRepo.countByUserIdAndStatusAndDateBetween(user.getId(), AttendanceStatus.ABSENT, startOfMonth, now);
+        long presentDays = presentCount != null ? presentCount : 0;
+        long lateDays = lateCount != null ? lateCount : 0;
+        long absentDays = absentCount != null ? absentCount : 0;
         Double totalHours = attendanceRepo.sumHoursWorked(user.getId(), startOfMonth, now);
 
         long totalDays = presentDays + lateDays + absentDays;
@@ -63,28 +74,33 @@ public class EmployeeDashboardController {
     }
 
     @GetMapping("/payslips")
-    public ResponseEntity<?> getPaySlips(@AuthenticationPrincipal UserDetails ud) {
-        return ResponseEntity.ok(payrollRepo.findByUserIdOrderByPayPeriodEndDesc(currentUser(ud).getId()));
+    public ResponseEntity<List<PayrollResponse>> getPaySlips(@AuthenticationPrincipal UserDetails ud) {
+        return ResponseEntity.ok(
+            payrollRepo.findByUserIdOrderByPayPeriodEndDesc(currentUser(ud).getId())
+                .stream()
+                .map(PayrollResponse::from)
+                .collect(Collectors.toList()));
     }
 
     @GetMapping("/performance")
-    public ResponseEntity<?> getPerformance(@AuthenticationPrincipal UserDetails ud) {
+    public ResponseEntity<Page<PerformanceReviewResponse>> getPerformance(@AuthenticationPrincipal UserDetails ud) {
         User user = currentUser(ud);
         return ResponseEntity.ok(
-            repo.findByEmployeeIdOrderByCreatedAtDesc(user.getId(), org.springframework.data.domain.PageRequest.of(0, 20))
+            repo.findByEmployeeIdOrderByCreatedAtDesc(user.getId(), PageRequest.of(0, 20))
+                .map(PerformanceReviewResponse::from)
         );
     }
 
     @GetMapping("/profile")
-    public ResponseEntity<User> getProfile(@AuthenticationPrincipal UserDetails ud) {
-        return ResponseEntity.ok(currentUser(ud));
+    public ResponseEntity<UserProfileResponse> getProfile(@AuthenticationPrincipal UserDetails ud) {
+        return ResponseEntity.ok(UserProfileResponse.from(currentUser(ud)));
     }
 
     @PutMapping("/profile")
-    public ResponseEntity<User> updateProfile(@AuthenticationPrincipal UserDetails ud,
-                                               @RequestBody Map<String, String> body) {
+    public ResponseEntity<UserProfileResponse> updateProfile(@AuthenticationPrincipal UserDetails ud,
+                                                             @RequestBody Map<String, String> body) {
         User user = currentUser(ud);
         if (body.containsKey("phone")) user.setPhone(body.get("phone"));
-        return ResponseEntity.ok(userRepo.save(user));
+        return ResponseEntity.ok(UserProfileResponse.from(userRepo.save(user)));
     }
 }

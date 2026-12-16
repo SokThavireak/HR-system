@@ -1,13 +1,12 @@
 server:
-  port: 8081
+  port: ${SERVER_PORT:8081}
 
 spring:
   datasource:
-
-    url: ${SPRING_DATASOURCE_URL:${NEON_DATABASE_URL:jdbc:postgresql://${NEON_DB_HOST:localhost}:${NEON_DB_PORT:5432}/${NEON_DB_NAME:hr_system}${NEON_DB_PARAMS:}}}
-    driver-class-name: org.postgresql.Driver
-    username: ${SPRING_DATASOURCE_USERNAME:${NEON_DB_USER:postgres}}
-    password: ${SPRING_DATASOURCE_PASSWORD:${NEON_DB_PASSWORD:051126}}
+    url: ${SPRING_DATASOURCE_URL:${NEON_DATABASE_URL:}}
+    driver-class-name: ${SPRING_DATASOURCE_DRIVER_CLASS_NAME:org.postgresql.Driver}
+    username: ${SPRING_DATASOURCE_USERNAME:${NEON_DB_USER:}}
+    password: ${SPRING_DATASOURCE_PASSWORD:${NEON_DB_PASSWORD:}}
     hikari:
       maximum-pool-size: 10
       minimum-idle: 2
@@ -16,12 +15,11 @@ spring:
       connection-timeout: 30000
   jpa:
     hibernate:
-      ddl-auto: update
-    show-sql: true
+      ddl-auto: ${SPRING_JPA_HIBERNATE_DDL_AUTO:update}
+    show-sql: ${SPRING_JPA_SHOW_SQL:false}
     properties:
       hibernate:
-        format_sql: true
-        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: false
   jackson:
     serialization:
       write-dates-as-timestamps: false
@@ -29,10 +27,16 @@ spring:
 
 logging:
   level:
-    org.springframework.security: DEBUG
-    org.springframework.web.cors: DEBUG
+    org.springframework.security: ${SECURITY_LOG_LEVEL:INFO}
+    org.springframework.web.cors: ${CORS_LOG_LEVEL:INFO}
 
 app:
   jwt:
-    secret: hrms-demo-secret-key-must-be-at-least-256-bits-long-for-hs256-algorithm-ok
-    expiration: 86400000   # 24 hours
+    secret: ${APP_JWT_SECRET:${JWT_SECRET:}}
+    expiration: ${APP_JWT_EXPIRATION:86400000}   # 24 hours
+  demo-seed:
+    enabled: ${APP_DEMO_SEED_ENABLED:false}
+    reset-db: ${APP_DEMO_SEED_RESET_DB:false}
+    admin-password: ${APP_DEMO_ADMIN_PASSWORD:}
+    viewer-password: ${APP_DEMO_VIEWER_PASSWORD:}
+    employee-password: ${APP_DEMO_EMPLOYEE_PASSWORD:}

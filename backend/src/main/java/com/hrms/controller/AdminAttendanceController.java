@@ -1,5 +1,6 @@
 package com.hrms.controller;
 
+import com.hrms.dto.AttendanceResponse;
 import com.hrms.entity.Attendance;
 import com.hrms.entity.Attendance.AttendanceStatus;
 import com.hrms.entity.User;
@@ -7,15 +8,17 @@ import com.hrms.repository.AttendanceRepository;
 import com.hrms.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @RestController
 @RequestMapping("/api/v1/admin/attendance")
+@PreAuthorize("hasRole('HR_ADMIN')")
 @RequiredArgsConstructor
 public class AdminAttendanceController {
 
@@ -24,46 +27,47 @@ public class AdminAttendanceController {
     private final com.hrms.repository.LeaveRequestRepository leaveRepo;
 
     @GetMapping
-    public Page<Attendance> getAttendance(
+    public Page<AttendanceResponse> getAttendance(
             @RequestParam(required = false) Long userId,
             @RequestParam(required = false) String employeeId,
             @RequestParam(required = false) Long id,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             Pageable page) {
+        Page<Attendance> result;
         if (id != null) {
-            return attendanceRepo.findById(id)
+            result = attendanceRepo.findById(id)
                     .map(java.util.Collections::singletonList)
                     .map(list -> new org.springframework.data.domain.PageImpl<>(list, page, 1))
                     .orElseGet(() -> new org.springframework.data.domain.PageImpl<>(java.util.Collections.emptyList(), page, 0));
-        }
-        if (employeeId != null && !employeeId.isBlank()) {
+        } else if (employeeId != null && !employeeId.isBlank()) {
             User user = userRepo.findByEmployeeId(employeeId).orElseThrow(() -> new RuntimeException("User not found"));
             if (from != null && to != null) {
-                return attendanceRepo.findByUserIdAndDateBetweenOrderByDateDesc(user.getId(), from, to, page);
+                result = attendanceRepo.findByUserIdAndDateBetweenOrderByDateDesc(user.getId(), from, to, page);
+            } else {
+                result = attendanceRepo.findByUserOrderByDateDesc(user, page);
             }
-            return attendanceRepo.findByUserOrderByDateDesc(user, page);
-        }
-        if (userId != null && from != null && to != null) {
-            return attendanceRepo.findByUserIdAndDateBetweenOrderByDateDesc(userId, from, to, page);
-        }
-        if (from != null && to != null) {
-            return attendanceRepo.findByDateBetween(from, to, page);
-        }
-        if (userId != null) {
+        } else if (userId != null && from != null && to != null) {
+            result = attendanceRepo.findByUserIdAndDateBetweenOrderByDateDesc(userId, from, to, page);
+        } else if (from != null && to != null) {
+            result = attendanceRepo.findByDateBetween(from, to, page);
+        } else if (userId != null) {
             User user = userRepo.findById(userId).orElseThrow(() -> new RuntimeException("User not found"));
-            return attendanceRepo.findByUserOrderByDateDesc(user, page);
+            result = attendanceRepo.findByUserOrderByDateDesc(user, page);
+        } else {
+            result = attendanceRepo.findAll(page);
         }
-        return attendanceRepo.findAll(page);
+        return result.map(AttendanceResponse::from);
     }
 
     @GetMapping("/{id}")
-    public Attendance getById(@PathVariable Long id) {
-        return attendanceRepo.findById(id).orElseThrow(() -> new RuntimeException("Attendance not found"));
+    public AttendanceResponse getById(@PathVariable Long id) {
+        return AttendanceResponse.from(
+            attendanceRepo.findById(id).orElseThrow(() -> new RuntimeException("Attendance not found")));
     }
 
     @PostMapping("/manual")
-    public Attendance createManual(@RequestBody ManualEntryRequest req) {
+    public AttendanceResponse createManual(@RequestBody ManualEntryRequest req) {
         User user = userRepo.findById(req.getEmployeeId()).orElseThrow(() -> new RuntimeException("User not found"));
         LocalDate date = req.getDate() != null ? req.getDate() : LocalDate.now();
         LocalDateTime clockIn = req.getClockIn() != null ? date.atTime(java.time.LocalTime.parse(req.getClockIn())) : null;
@@ -83,20 +87,23 @@ public class AdminAttendanceController {
             .hoursWorked(hours)
             .clockInNote(req.getNote())
             .build();
-        return attendanceRepo.save(attendance);
+        return AttendanceResponse.from(attendanceRepo.save(attendance));
     }
 
     @GetMapping("/employee/{userId}")
-    public Page<Attendance> getByUser(
+    public Page<AttendanceResponse> getByUser(
             @PathVariable Long userId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             Pageable page) {
+        Page<Attendance> result;
         if (from != null && to != null) {
-            return attendanceRepo.findByUserIdAndDateBetweenOrderByDateDesc(userId, from, to, page);
+            result = attendanceRepo.findByUserIdAndDateBetweenOrderByDateDesc(userId, from, to, page);
+        } else {
+            User user = userRepo.findById(userId).orElseThrow(() -> new RuntimeException("User not found"));
+            result = attendanceRepo.findByUserOrderByDateDesc(user, page);
         }
-        User user = userRepo.findById(userId).orElseThrow(() -> new RuntimeException("User not found"));
-        return attendanceRepo.findByUserOrderByDateDesc(user, page);
+        return result.map(AttendanceResponse::from);
     }
 
     @GetMapping("/export")
@@ -105,7 +112,6 @@ public class AdminAttendanceController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) Long userId) {
         StringBuilder csv = new StringBuilder("Employee,Date,Clock In,Clock Out,Hours,Status\n");
-        // Simple CSV export — in production use a proper CSV library
         csv.append("Export not fully implemented — use summary endpoint for data");
         return org.springframework.http.ResponseEntity.ok()
             .header("Content-Type", "text/csv")
@@ -114,7 +120,7 @@ public class AdminAttendanceController {
     }
 
     @PostMapping
-    public Attendance create(@RequestBody AttendanceRequest req) {
+    public AttendanceResponse create(@RequestBody AttendanceRequest req) {
         User user = userRepo.findById(req.getUserId()).orElseThrow(() -> new RuntimeException("User not found"));
         Attendance attendance = Attendance.builder()
             .user(user)
@@ -128,11 +134,11 @@ public class AdminAttendanceController {
             .clockInNote(req.getClockInNote())
             .clockOutNote(req.getClockOutNote())
             .build();
-        return attendanceRepo.save(attendance);
+        return AttendanceResponse.from(attendanceRepo.save(attendance));
     }
 
     @PutMapping("/{id}")
-    public Attendance update(@PathVariable Long id, @RequestBody AttendanceRequest req) {
+    public AttendanceResponse update(@PathVariable Long id, @RequestBody AttendanceRequest req) {
         Attendance attendance = attendanceRepo.findById(id).orElseThrow(() -> new RuntimeException("Attendance not found"));
         if (req.getDate() != null) attendance.setDate(req.getDate());
         if (req.getClockInTime() != null) attendance.setClockInTime(req.getClockInTime());
@@ -143,7 +149,7 @@ public class AdminAttendanceController {
         if (req.getLateMinutes() != null) attendance.setLateMinutes(req.getLateMinutes());
         if (req.getClockInNote() != null) attendance.setClockInNote(req.getClockInNote());
         if (req.getClockOutNote() != null) attendance.setClockOutNote(req.getClockOutNote());
-        return attendanceRepo.save(attendance);
+        return AttendanceResponse.from(attendanceRepo.save(attendance));
     }
 
     @DeleteMapping("/{id}")
@@ -157,17 +163,14 @@ public class AdminAttendanceController {
             @RequestParam(required = false) String employeeId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        // Default to current month if not provided
         if (from == null || to == null) {
             LocalDate now = LocalDate.now();
             from = now.withDayOfMonth(1);
             to = now.withDayOfMonth(now.lengthOfMonth());
         }
-        // Resolve userId from employeeId if provided
         if (userId == null && employeeId != null && !employeeId.isBlank()) {
             userId = userRepo.findByEmployeeId(employeeId).map(User::getId).orElse(null);
         }
-        // If no userId, return aggregate zeros (frontend will compute from records)
         if (userId == null) {
             return new AttendanceSummary(0.0, 0.0, 0L, 0, 0L, 0L, 0L, 0L, 0, 0, 0, 0, 0, 0);
         }
@@ -177,12 +180,10 @@ public class AdminAttendanceController {
         Integer totalLateMinutes = attendanceRepo.sumLateMinutesExcludingLeave(userId, from, to);
         Long lateDays = attendanceRepo.countLateDaysExcludingLeave(userId, from, to);
 
-        // Leave counts by type within the date range
         long ilDays = leaveRepo.countByUserAndTypeAndDateRange(userId, com.hrms.entity.LeaveRequest.LeaveType.IL, from, to);
         long sickDays = leaveRepo.countByUserAndTypeAndDateRange(userId, com.hrms.entity.LeaveRequest.LeaveType.SICK, from, to);
         long specialDays = leaveRepo.countByUserAndTypeAndDateRange(userId, com.hrms.entity.LeaveRequest.LeaveType.SPECIAL, from, to);
 
-        // Fetch entitlements from user; compute used counts dynamically from approved leaves
         User user = userRepo.findById(userId).orElseThrow(() -> new RuntimeException("User not found"));
 
         return new AttendanceSummary(

@@ -16,6 +16,7 @@ frontend/.env.*
 *.env.*.local
 *.secret
 secrets/
+!backend/.env.example
 
 # Ignore Java build files and IDE settings
 backend/target/
@@ -26,3 +27,4 @@ backend/tools/
 *.class
 # Ignore all markdown files
 *.md
+!SECURITY_OPERATIONS.md

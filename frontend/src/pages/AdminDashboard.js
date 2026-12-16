@@ -1098,9 +1098,9 @@ function UserManagementView({ showToast, isReadOnly }) {
       workingDaysPerMonth: u.workingDaysPerMonth || "",
       workStartTime: u.workStartTime || "",
       hireDate: u.hireDate || "",
-      role: (u.roles || []).some((r) => r.name === "ROLE_HR_ADMIN")
+      role: (u.roles || []).some((r) => (typeof r === "object" ? r.name : r) === "ROLE_HR_ADMIN")
         ? "ROLE_HR_ADMIN"
-        : (u.roles || []).some((r) => r.name === "ROLE_HR_VIEWER")
+        : (u.roles || []).some((r) => (typeof r === "object" ? r.name : r) === "ROLE_HR_VIEWER")
         ? "ROLE_HR_VIEWER"
         : "ROLE_EMPLOYEE",
       password: "",

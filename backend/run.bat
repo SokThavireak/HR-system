@@ -28,8 +28,8 @@ if %errorlevel% neq 0 (
     set "PATH=%~dp0tools\apache-maven-3.9.9\bin;%PATH%"
 )
 
-REM Ensure 'hr_system' database exists in PostgreSQL
-set "PGPASSWORD=051126"
+REM Ensure database exists in local PostgreSQL when SPRING_DATASOURCE_PASSWORD is set
+if defined SPRING_DATASOURCE_PASSWORD set "PGPASSWORD=%SPRING_DATASOURCE_PASSWORD%"
 where psql >nul 2>nul
 if %errorlevel% neq 0 (
     for /d %%D in ("C:\Program Files\PostgreSQL\*") do (
@@ -38,8 +38,10 @@ if %errorlevel% neq 0 (
 )
 where psql >nul 2>nul
 if %errorlevel% equ 0 (
-    echo Checking database 'hr_system'...
-    psql -U postgres -h localhost -p 5432 -d postgres -c "CREATE DATABASE hr_system;" >nul 2>nul
+    if defined PGPASSWORD (
+        echo Checking local database 'hr_system'...
+        psql -U %SPRING_DATASOURCE_USERNAME% -h localhost -p 5432 -d postgres -c "CREATE DATABASE hr_system;" >nul 2>nul
+    )
 )
 
 echo Starting HRMS Spring Boot Backend on http://localhost:8081 ...

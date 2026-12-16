@@ -9,9 +9,12 @@ import com.hrms.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
@@ -32,24 +35,16 @@ public class LeaveService {
 
     @Transactional
     public LeaveRequest requestLeave(Long userId, LeaveType type, LocalDate start, LocalDate end, String reason) {
-        if (start.isAfter(end)) throw new RuntimeException("Start date must be before end date");
+        if (start == null || end == null) {
+            throw new IllegalArgumentException("Start date and end date are required");
+        }
+        if (start.isAfter(end)) {
+            throw new RuntimeException("Start date must be before end date");
+        }
         User user = userRepo.findById(userId).orElseThrow(() -> new RuntimeException("User not found"));
         int days = (int) ChronoUnit.DAYS.between(start, end) + 1;
 
-        // Validate balance
-        if (type == LeaveType.IL) {
-            int remaining = user.getIlLeaveEntitlement() - getLeaveUsedThisYear(userId, LeaveType.IL);
-            if (days > remaining)
-                throw new RuntimeException("Insufficient IL balance. Remaining: " + remaining + " days");
-        } else if (type == LeaveType.SICK) {
-            int remaining = user.getSickLeaveEntitlement() - getLeaveUsedThisYear(userId, LeaveType.SICK);
-            if (days > remaining)
-                throw new RuntimeException("Insufficient sick leave balance. Remaining: " + remaining + " days");
-        } else if (type == LeaveType.SPECIAL) {
-            int remaining = user.getSpecialLeaveEntitlement() - getLeaveUsedThisYear(userId, LeaveType.SPECIAL);
-            if (days > remaining)
-                throw new RuntimeException("Insufficient special leave balance. Remaining: " + remaining + " days");
-        }
+        validateBalance(user, type, days);
 
         LeaveRequest leave = LeaveRequest.builder()
             .user(user).leaveType(type).startDate(start).endDate(end)
@@ -76,51 +71,84 @@ public class LeaveService {
 
     @Transactional
     public LeaveRequest approve(Long leaveId, Long approverId) {
-        LeaveRequest leave = leaveRepo.findById(leaveId).orElseThrow(() -> new RuntimeException("Leave not found"));
-        User user = leave.getUser();
-        int days = leave.getTotalDays();
-
-        // Deduct balance
-        if (leave.getLeaveType() == LeaveType.IL) {
-            int remaining = user.getIlLeaveEntitlement() - getLeaveUsedThisYear(user.getId(), LeaveType.IL);
-            if (days > remaining)
-                throw new RuntimeException("Insufficient IL balance. Remaining: " + remaining + " days");
-        } else if (leave.getLeaveType() == LeaveType.SICK) {
-            int remaining = user.getSickLeaveEntitlement() - getLeaveUsedThisYear(user.getId(), LeaveType.SICK);
-            if (days > remaining)
-                throw new RuntimeException("Insufficient sick leave balance. Remaining: " + remaining + " days");
-        } else if (leave.getLeaveType() == LeaveType.SPECIAL) {
-            int remaining = user.getSpecialLeaveEntitlement() - getLeaveUsedThisYear(user.getId(), LeaveType.SPECIAL);
-            if (days > remaining)
-                throw new RuntimeException("Insufficient special leave balance. Remaining: " + remaining + " days");
+        LeaveRequest leave = leaveRepo.findByIdForUpdate(leaveId)
+            .orElseThrow(() -> new RuntimeException("Leave not found"));
+        if (leave.getStatus() != LeaveStatus.PENDING) {
+            throw new IllegalStateException(
+                "Only PENDING leave requests can be approved (current status: " + leave.getStatus() + ")");
         }
 
+        validateBalance(leave.getUser(), leave.getLeaveType(), leave.getTotalDays());
+
         leave.setStatus(LeaveStatus.APPROVED);
-        leave.setApprovedBy(userRepo.findById(approverId).orElseThrow());
-        leave.setApprovedAt(java.time.LocalDateTime.now());
+        leave.setApprovedBy(userRepo.findById(approverId).orElseThrow(() -> new RuntimeException("User not found")));
+        leave.setApprovedAt(LocalDateTime.now());
         return leaveRepo.save(leave);
     }
 
     @Transactional
     public LeaveRequest reject(Long leaveId, Long rejecterId, String reason) {
-        LeaveRequest leave = leaveRepo.findById(leaveId).orElseThrow(() -> new RuntimeException("Leave not found"));
+        LeaveRequest leave = leaveRepo.findByIdForUpdate(leaveId)
+            .orElseThrow(() -> new RuntimeException("Leave not found"));
+        if (leave.getStatus() != LeaveStatus.PENDING) {
+            throw new IllegalStateException(
+                "Only PENDING leave requests can be rejected (current status: " + leave.getStatus() + ")");
+        }
         leave.setStatus(LeaveStatus.REJECTED);
-        leave.setApprovedBy(userRepo.findById(rejecterId).orElseThrow());
-        leave.setApprovedAt(java.time.LocalDateTime.now());
+        leave.setApprovedBy(userRepo.findById(rejecterId).orElseThrow(() -> new RuntimeException("User not found")));
+        leave.setApprovedAt(LocalDateTime.now());
         leave.setRejectionReason(reason);
         return leaveRepo.save(leave);
     }
 
+    /**
+     * Cancels a leave request on behalf of the authenticated employee.
+     * Ownership is strictly enforced and only PENDING requests may be cancelled.
+     */
     @Transactional
-    public LeaveRequest cancel(Long leaveId) {
-        LeaveRequest leave = leaveRepo.findById(leaveId).orElseThrow(() -> new RuntimeException("Leave not found"));
+    public LeaveRequest cancelByEmployee(Long leaveId, Long authenticatedUserId) {
+        LeaveRequest leave = leaveRepo.findByIdForUpdate(leaveId)
+            .orElseThrow(() -> new RuntimeException("Leave not found"));
+        if (!leave.getUser().getId().equals(authenticatedUserId)) {
+            throw new AccessDeniedException("You are not authorized to cancel another employee's leave request");
+        }
+        if (leave.getStatus() != LeaveStatus.PENDING) {
+            throw new IllegalStateException(
+                "Only PENDING leave requests can be cancelled (current status: " + leave.getStatus() + ")");
+        }
+        leave.setStatus(LeaveStatus.CANCELLED);
+        return leaveRepo.save(leave);
+    }
+
+    /**
+     * Cancels a leave request on behalf of an HR administrator.
+     * Allowed for PENDING or APPROVED requests; rejected or already-cancelled requests conflict.
+     */
+    @Transactional
+    public LeaveRequest cancelByAdmin(Long leaveId) {
+        LeaveRequest leave = leaveRepo.findByIdForUpdate(leaveId)
+            .orElseThrow(() -> new RuntimeException("Leave not found"));
+        if (leave.getStatus() != LeaveStatus.PENDING && leave.getStatus() != LeaveStatus.APPROVED) {
+            throw new IllegalStateException(
+                "Only PENDING or APPROVED leave requests can be cancelled (current status: " + leave.getStatus() + ")");
+        }
         leave.setStatus(LeaveStatus.CANCELLED);
         return leaveRepo.save(leave);
     }
 
     @Transactional
+    public LeaveRequest cancel(Long leaveId) {
+        return cancelByAdmin(leaveId);
+    }
+
+    @Transactional
     public LeaveRequest updateLeave(Long leaveId, LeaveType type, LocalDate start, LocalDate end, String reason) {
-        LeaveRequest leave = leaveRepo.findById(leaveId).orElseThrow(() -> new RuntimeException("Leave not found"));
+        LeaveRequest leave = leaveRepo.findByIdForUpdate(leaveId)
+            .orElseThrow(() -> new RuntimeException("Leave not found"));
+        if (leave.getStatus() != LeaveStatus.PENDING) {
+            throw new IllegalStateException(
+                "Only PENDING leave requests can be updated (current status: " + leave.getStatus() + ")");
+        }
         if (start.isAfter(end)) throw new RuntimeException("Start date must be before end date");
         int days = (int) ChronoUnit.DAYS.between(start, end) + 1;
         leave.setLeaveType(type);
@@ -161,5 +189,21 @@ public class LeaveService {
         if (sickEntitlement != null) user.setSickLeaveEntitlement(sickEntitlement);
         if (specialEntitlement != null) user.setSpecialLeaveEntitlement(specialEntitlement);
         return userRepo.save(user);
+    }
+
+    private void validateBalance(User user, LeaveType type, int days) {
+        if (type == LeaveType.IL) {
+            int remaining = user.getIlLeaveEntitlement() - getLeaveUsedThisYear(user.getId(), LeaveType.IL);
+            if (days > remaining)
+                throw new RuntimeException("Insufficient IL balance. Remaining: " + remaining + " days");
+        } else if (type == LeaveType.SICK) {
+            int remaining = user.getSickLeaveEntitlement() - getLeaveUsedThisYear(user.getId(), LeaveType.SICK);
+            if (days > remaining)
+                throw new RuntimeException("Insufficient sick leave balance. Remaining: " + remaining + " days");
+        } else if (type == LeaveType.SPECIAL) {
+            int remaining = user.getSpecialLeaveEntitlement() - getLeaveUsedThisYear(user.getId(), LeaveType.SPECIAL);
+            if (days > remaining)
+                throw new RuntimeException("Insufficient special leave balance. Remaining: " + remaining + " days");
+        }
     }
 }

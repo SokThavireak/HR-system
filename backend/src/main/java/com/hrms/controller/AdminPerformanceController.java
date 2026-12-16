@@ -1,5 +1,6 @@
 package com.hrms.controller;
 
+import com.hrms.dto.PerformanceReviewResponse;
 import com.hrms.entity.PerformanceReview;
 import com.hrms.entity.User;
 import com.hrms.repository.PerformanceReviewRepository;
@@ -7,13 +8,14 @@ import com.hrms.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/v1/admin/performance")
+@PreAuthorize("hasRole('HR_ADMIN')")
 @RequiredArgsConstructor
 public class AdminPerformanceController {
 
@@ -21,19 +23,22 @@ public class AdminPerformanceController {
     private final UserRepository userRepo;
 
     @GetMapping
-    public Page<PerformanceReview> getReviews(
+    public Page<PerformanceReviewResponse> getReviews(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "1000") int size,
             @RequestParam(required = false) String employeeId) {
+        Page<PerformanceReview> result;
         if (employeeId != null && !employeeId.trim().isEmpty()) {
-            return repo.findByEmployee_EmployeeIdOrderByCreatedAtDesc(employeeId, PageRequest.of(page, size));
+            result = repo.findByEmployee_EmployeeIdOrderByCreatedAtDesc(employeeId, PageRequest.of(page, size));
+        } else {
+            result = repo.findAllByOrderByCreatedAtDesc(PageRequest.of(page, size));
         }
-        return repo.findAllByOrderByCreatedAtDesc(PageRequest.of(page, size));
+        return result.map(PerformanceReviewResponse::from);
     }
 
     @PostMapping
-    public PerformanceReview create(@AuthenticationPrincipal UserDetails ud,
-                                     @RequestBody PerformanceRequest req) {
+    public PerformanceReviewResponse create(@AuthenticationPrincipal UserDetails ud,
+                                            @RequestBody PerformanceRequest req) {
         User reviewer = userRepo.findByEmail(ud.getUsername()).orElseThrow();
         User employee = userRepo.findByEmployeeId(req.getEmployeeId()).orElseGet(() -> {
             try {
@@ -58,11 +63,13 @@ public class AdminPerformanceController {
             .punctualityScore(req.getPunctualityScore()).overallScore(overall)
             .feedback(req.getFeedback()).goals(req.getGoals()).improvements(req.getImprovements())
             .build();
-        return repo.save(r);
+        return PerformanceReviewResponse.from(repo.save(r));
     }
 
     @GetMapping("/{id}")
-    public PerformanceReview getById(@PathVariable Long id) { return repo.findById(id).orElseThrow(); }
+    public PerformanceReviewResponse getById(@PathVariable Long id) {
+        return PerformanceReviewResponse.from(repo.findById(id).orElseThrow());
+    }
 
     @DeleteMapping("/{id}")
     public void delete(@PathVariable Long id) { repo.deleteById(id); }

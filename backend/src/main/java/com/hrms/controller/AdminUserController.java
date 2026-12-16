@@ -1,19 +1,24 @@
 package com.hrms.controller;
 
+import com.hrms.dto.AdminUserResponse;
 import com.hrms.entity.Role;
 import com.hrms.entity.User;
 import com.hrms.repository.RoleRepository;
 import com.hrms.repository.UserRepository;
+import com.hrms.service.ActivityLogService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
-import com.hrms.service.ActivityLogService;
+
 import java.math.BigDecimal;
 
 @RestController
 @RequestMapping("/api/v1/admin/users")
+@PreAuthorize("hasRole('HR_ADMIN')")
 @RequiredArgsConstructor
 public class AdminUserController {
 
@@ -23,16 +28,26 @@ public class AdminUserController {
     private final ActivityLogService activityLogService;
 
     @GetMapping
-    public ResponseEntity<Page<User>> getUsers(@RequestParam(required = false) String search, Pageable page) {
-        if (search == null || search.isBlank())
-            return ResponseEntity.ok(userRepo.findAll(page));
-        return ResponseEntity.ok(userRepo
-            .findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCaseOrEmailContainingIgnoreCase(
-                search, search, search, page));
+    public ResponseEntity<Page<AdminUserResponse>> getUsers(@RequestParam(required = false) String search, Pageable page) {
+        Page<User> users;
+        if (search == null || search.isBlank()) {
+            users = userRepo.findAll(page);
+        } else {
+            users = userRepo
+                .findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCaseOrEmailContainingIgnoreCase(
+                    search, search, search, page);
+        }
+        return ResponseEntity.ok(users.map(AdminUserResponse::from));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<AdminUserResponse> getUser(@PathVariable Long id) {
+        User user = userRepo.findById(id).orElseThrow(() -> new RuntimeException("User not found"));
+        return ResponseEntity.ok(AdminUserResponse.from(user));
     }
 
     @PostMapping
-    public ResponseEntity<User> createUser(@RequestBody CreateUserRequest req) {
+    public ResponseEntity<AdminUserResponse> createUser(@RequestBody CreateUserRequest req) {
         if (userRepo.existsByEmail(req.getEmail()))
             throw new RuntimeException("Email already exists");
         if (req.getEmployeeId() != null && !req.getEmployeeId().isBlank()
@@ -58,7 +73,7 @@ public class AdminUserController {
         user.getRoles().add(role);
         User saved = userRepo.save(user);
         activityLogService.log("New employee " + saved.getFirstName() + " " + saved.getLastName() + " added" + (saved.getDepartment() != null ? " to " + saved.getDepartment() : ""), "USER");
-        return ResponseEntity.ok(saved);
+        return ResponseEntity.ok(AdminUserResponse.from(saved));
     }
 
     @DeleteMapping("/{id}")
@@ -71,7 +86,7 @@ public class AdminUserController {
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<User> updateUser(@PathVariable Long id, @RequestBody CreateUserRequest req) {
+    public ResponseEntity<AdminUserResponse> updateUser(@PathVariable Long id, @RequestBody CreateUserRequest req) {
         User user = userRepo.findById(id).orElseThrow(() -> new RuntimeException("User not found"));
         user.setFirstName(req.getFirstName());
         user.setLastName(req.getLastName());
@@ -98,23 +113,23 @@ public class AdminUserController {
         }
         User saved = userRepo.save(user);
         activityLogService.log("Employee " + saved.getFirstName() + " " + saved.getLastName() + " details updated", "USER");
-        return ResponseEntity.ok(saved);
+        return ResponseEntity.ok(AdminUserResponse.from(saved));
     }
 
     @PutMapping("/{id}/activate")
-    public ResponseEntity<User> activateUser(@PathVariable Long id) {
+    public ResponseEntity<AdminUserResponse> activateUser(@PathVariable Long id) {
         User user = userRepo.findById(id).orElseThrow(() -> new RuntimeException("User not found"));
         user.setActive(true);
-        return ResponseEntity.ok(userRepo.save(user));
+        return ResponseEntity.ok(AdminUserResponse.from(userRepo.save(user)));
     }
 
     @PutMapping("/{id}/role")
-    public ResponseEntity<User> updateRole(@PathVariable Long id, @RequestBody RoleRequest req) {
+    public ResponseEntity<AdminUserResponse> updateRole(@PathVariable Long id, @RequestBody RoleRequest req) {
         User user = userRepo.findById(id).orElseThrow(() -> new RuntimeException("User not found"));
         Role role = roleRepo.findByName(Role.RoleName.valueOf(req.getRole())).orElseThrow();
         user.getRoles().clear();
         user.getRoles().add(role);
-        return ResponseEntity.ok(userRepo.save(user));
+        return ResponseEntity.ok(AdminUserResponse.from(userRepo.save(user)));
     }
 
     @PutMapping("/{id}/reset-password")

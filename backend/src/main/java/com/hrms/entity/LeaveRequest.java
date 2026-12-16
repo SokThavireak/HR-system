@@ -52,6 +52,9 @@ public class LeaveRequest {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
+    @Version
+    private Long version;
+
     public enum LeaveType { IL, SICK, SPECIAL, UNPAID, EMERGENCY }
     public enum LeaveStatus { PENDING, APPROVED, REJECTED, CANCELLED }
 

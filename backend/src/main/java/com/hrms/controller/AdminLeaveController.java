@@ -1,22 +1,25 @@
 package com.hrms.controller;
 
+import com.hrms.dto.AdminUserResponse;
+import com.hrms.dto.LeaveRequestResponse;
 import com.hrms.entity.LeaveRequest;
 import com.hrms.entity.LeaveRequest.LeaveStatus;
-import com.hrms.entity.User;
 import com.hrms.repository.UserRepository;
+import com.hrms.service.ActivityLogService;
 import com.hrms.service.LeaveService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
-import com.hrms.service.ActivityLogService;
 
 import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/api/v1/admin/leaves")
+@PreAuthorize("hasRole('HR_ADMIN')")
 @RequiredArgsConstructor
 public class AdminLeaveController {
 
@@ -25,41 +28,43 @@ public class AdminLeaveController {
     private final ActivityLogService activityLogService;
 
     @GetMapping
-    public Page<LeaveRequest> getLeaves(@RequestParam(defaultValue = "PENDING") LeaveStatus status,
-                                         @RequestParam(defaultValue = "0") int page) {
-        return leaveService.getByStatus(status, PageRequest.of(page, 10));
+    public Page<LeaveRequestResponse> getLeaves(@RequestParam(defaultValue = "PENDING") LeaveStatus status,
+                                                @RequestParam(defaultValue = "0") int page) {
+        return leaveService.getByStatus(status, PageRequest.of(page, 10))
+            .map(LeaveRequestResponse::from);
     }
 
     @GetMapping("/{id}")
-    public LeaveRequest getLeave(@PathVariable Long id) {
-        return leaveService.getById(id);
+    public LeaveRequestResponse getLeave(@PathVariable Long id) {
+        return LeaveRequestResponse.from(leaveService.getById(id));
     }
 
     @PutMapping("/{id}/approve")
-    public LeaveRequest approve(@PathVariable Long id, @AuthenticationPrincipal UserDetails ud) {
+    public LeaveRequestResponse approve(@PathVariable Long id, @AuthenticationPrincipal UserDetails ud) {
         Long approverId = userRepo.findByEmail(ud.getUsername()).orElseThrow().getId();
         LeaveRequest req = leaveService.approve(id, approverId);
         activityLogService.log("Leave request from " + req.getUser().getFirstName() + " " + req.getUser().getLastName() + " approved", "LEAVE_APPROVED");
-        return req;
+        return LeaveRequestResponse.from(req);
     }
 
     @PutMapping("/{id}/reject")
-    public LeaveRequest reject(@PathVariable Long id, @AuthenticationPrincipal UserDetails ud,
-                                @RequestBody RejectRequest req) {
+    public LeaveRequestResponse reject(@PathVariable Long id, @AuthenticationPrincipal UserDetails ud,
+                                       @RequestBody RejectRequest req) {
         Long rejecterId = userRepo.findByEmail(ud.getUsername()).orElseThrow().getId();
         LeaveRequest res = leaveService.reject(id, rejecterId, req.getRejectionReason());
         activityLogService.log("Leave request from " + res.getUser().getFirstName() + " " + res.getUser().getLastName() + " rejected", "LEAVE_REJECTED");
-        return res;
+        return LeaveRequestResponse.from(res);
     }
 
     @PutMapping("/{id}/cancel")
-    public LeaveRequest cancel(@PathVariable Long id) {
-        return leaveService.cancel(id);
+    public LeaveRequestResponse cancel(@PathVariable Long id) {
+        return LeaveRequestResponse.from(leaveService.cancelByAdmin(id));
     }
 
     @PutMapping("/{id}")
-    public LeaveRequest update(@PathVariable Long id, @RequestBody UpdateRequest req) {
-        return leaveService.updateLeave(id, req.getLeaveType(), req.getStartDate(), req.getEndDate(), req.getReason());
+    public LeaveRequestResponse update(@PathVariable Long id, @RequestBody UpdateRequest req) {
+        return LeaveRequestResponse.from(
+            leaveService.updateLeave(id, req.getLeaveType(), req.getStartDate(), req.getEndDate(), req.getReason()));
     }
 
     @GetMapping("/balance/{userId}")
@@ -68,8 +73,9 @@ public class AdminLeaveController {
     }
 
     @PutMapping("/balance/{userId}")
-    public User updateLeaveBalance(@PathVariable Long userId, @RequestBody BalanceUpdateRequest req) {
-        return leaveService.updateLeaveBalance(userId, req.getIlLeaveEntitlement(), req.getSickLeaveEntitlement(), req.getSpecialLeaveEntitlement());
+    public AdminUserResponse updateLeaveBalance(@PathVariable Long userId, @RequestBody BalanceUpdateRequest req) {
+        return AdminUserResponse.from(
+            leaveService.updateLeaveBalance(userId, req.getIlLeaveEntitlement(), req.getSickLeaveEntitlement(), req.getSpecialLeaveEntitlement()));
     }
 
     @lombok.Data

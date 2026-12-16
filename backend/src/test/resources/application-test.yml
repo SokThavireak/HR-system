@@ -1,0 +1,18 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:hrms_test_db;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: hrms_test_user
+    password: hrms_test_ephemeral_password
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+
+app:
+  jwt:
+    secret: test-ephemeral-jwt-signing-key-at-least-32-bytes-long-001
+    expiration: 3600000
+  demo-seed:
+    enabled: false
+    reset-db: false

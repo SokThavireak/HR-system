@@ -48,6 +48,7 @@ const StatusBadge = ({ status }) => {
     APPROVED: { bg: "#dcfce7", text: "#16a34a", label: "Approved" },
     PENDING: { bg: "#fef3c7", text: "#d97706", label: "Pending" },
     REJECTED: { bg: "#fee2e2", text: "#dc2626", label: "Rejected" },
+    CANCELLED: { bg: "#f3f4f6", text: "#6b7280", label: "Cancelled" },
   };
   const c = map[status] || { bg: "#f3f4f6", text: "#6b7280", label: status };
   return (
@@ -202,6 +203,21 @@ const EmployeeDashboard = ({ user }) => {
       const { data } = await employeeService.getMyLeaves();
       setLeaves(data);
     } catch (err) { showToast(err.message || "Failed to submit", "error"); }
+  };
+
+  const handleCancelLeave = async (leaveId) => {
+    try {
+      await employeeService.cancelLeave(leaveId);
+      showToast("Leave request cancelled.");
+      const [leavesRes, summaryRes] = await Promise.all([
+        employeeService.getMyLeaves(),
+        employeeService.getDashboardSummary().catch(() => null),
+      ]);
+      setLeaves(leavesRes.data.content ? leavesRes.data.content : leavesRes.data);
+      if (summaryRes?.data) setSummary(summaryRes.data);
+    } catch (err) {
+      showToast(err.message || "Failed to cancel leave request", "error");
+    }
   };
 
   const handleProfileSave = async () => {
@@ -614,6 +630,7 @@ const EmployeeDashboard = ({ user }) => {
                               <TableHead style={{ color: "#8b7355" }}>Days</TableHead>
                               <TableHead style={{ color: "#8b7355" }}>Status</TableHead>
                               <TableHead style={{ color: "#8b7355" }}>Reason</TableHead>
+                              <TableHead style={{ color: "#8b7355" }}>Actions</TableHead>
                             </TableRow>
                           </TableHeader>
                           <TableBody>
@@ -625,6 +642,21 @@ const EmployeeDashboard = ({ user }) => {
                                 <TableCell style={{ color: "#5c4033" }}>{lv.totalDays}</TableCell>
                                 <TableCell><StatusBadge status={lv.status} /></TableCell>
                                 <TableCell className="max-w-[200px] truncate" style={{ color: "#8b7355" }}>{lv.reason}</TableCell>
+                                <TableCell>
+                                  {lv.status === "PENDING" ? (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => handleCancelLeave(lv.id)}
+                                      className="text-xs text-red-700 border-red-200 hover:bg-red-50"
+                                    >
+                                      Cancel
+                                    </Button>
+                                  ) : (
+                                    <span className="text-xs" style={{ color: "#a89585" }}>—</span>
+                                  )}
+                                </TableCell>
                               </TableRow>
                             ))}
                           </TableBody>

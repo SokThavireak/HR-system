@@ -1,8 +1,8 @@
 package com.hrms.security;
 
+import com.hrms.config.AppJwtProperties;
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -16,14 +16,14 @@ import java.util.stream.Collectors;
 @Component
 public class JwtUtil {
 
-    @Value("${app.jwt.secret}")
-    private String secret;
+    private final AppJwtProperties jwtProperties;
 
-    @Value("${app.jwt.expiration}")
-    private long expiration;
+    public JwtUtil(AppJwtProperties jwtProperties) {
+        this.jwtProperties = jwtProperties;
+    }
 
     private SecretKey getSigningKey() {
-        return Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+        return Keys.hmacShaKeyFor(jwtProperties.getSecret().getBytes(StandardCharsets.UTF_8));
     }
 
     public String generateToken(UserDetails userDetails) {
@@ -34,7 +34,7 @@ public class JwtUtil {
             .claims(claims)
             .subject(userDetails.getUsername())
             .issuedAt(new Date())
-            .expiration(new Date(System.currentTimeMillis() + expiration))
+            .expiration(new Date(System.currentTimeMillis() + jwtProperties.getExpiration()))
             .signWith(getSigningKey(), Jwts.SIG.HS256)
             .compact();
     }

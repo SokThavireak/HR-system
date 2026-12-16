@@ -1,18 +1,24 @@
 package com.hrms.controller;
 
+import com.hrms.dto.PositionResponse;
 import com.hrms.entity.Department;
 import com.hrms.entity.Position;
 import com.hrms.repository.DepartmentRepository;
 import com.hrms.repository.PositionRepository;
+import com.hrms.service.ActivityLogService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
-import com.hrms.service.ActivityLogService;
+
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/v1/admin/positions")
+@PreAuthorize("hasRole('HR_ADMIN')")
 @RequiredArgsConstructor
 public class AdminPositionController {
 
@@ -21,26 +27,29 @@ public class AdminPositionController {
     private final ActivityLogService activityLogService;
 
     @GetMapping
-    public Page<Position> getAll(@RequestParam(required = false) Long departmentId, Pageable page) {
-        if (departmentId != null)
-            return posRepo.findByDepartmentId(departmentId, page);
-        return posRepo.findAll(page);
+    public Page<PositionResponse> getAll(@RequestParam(required = false) Long departmentId, Pageable page) {
+        Page<Position> result = (departmentId != null)
+            ? posRepo.findByDepartmentId(departmentId, page)
+            : posRepo.findAll(page);
+        return result.map(PositionResponse::from);
     }
 
     @GetMapping("/list")
-    public java.util.List<Position> listAll(@RequestParam(required = false) Long departmentId) {
-        if (departmentId != null)
-            return posRepo.findByDepartmentId(departmentId);
-        return posRepo.findAll();
+    public List<PositionResponse> listAll(@RequestParam(required = false) Long departmentId) {
+        List<Position> result = (departmentId != null)
+            ? posRepo.findByDepartmentId(departmentId)
+            : posRepo.findAll();
+        return result.stream().map(PositionResponse::from).collect(Collectors.toList());
     }
 
     @GetMapping("/{id}")
-    public Position getById(@PathVariable Long id) {
-        return posRepo.findById(id).orElseThrow(() -> new RuntimeException("Position not found"));
+    public PositionResponse getById(@PathVariable Long id) {
+        return PositionResponse.from(
+            posRepo.findById(id).orElseThrow(() -> new RuntimeException("Position not found")));
     }
 
     @PostMapping
-    public Position create(@RequestBody PositionRequest req) {
+    public PositionResponse create(@RequestBody PositionRequest req) {
         Department dept = deptRepo.findById(req.getDepartmentId())
             .orElseThrow(() -> new RuntimeException("Department not found"));
         if (posRepo.existsByTitleAndDepartmentId(req.getTitle(), req.getDepartmentId()))
@@ -54,11 +63,11 @@ public class AdminPositionController {
             .build();
         Position saved = posRepo.save(pos);
         activityLogService.log("Position " + saved.getTitle() + " created in " + dept.getName(), "POSITION");
-        return saved;
+        return PositionResponse.from(saved);
     }
 
     @PutMapping("/{id}")
-    public Position update(@PathVariable Long id, @RequestBody PositionRequest req) {
+    public PositionResponse update(@PathVariable Long id, @RequestBody PositionRequest req) {
         Position pos = posRepo.findById(id).orElseThrow(() -> new RuntimeException("Position not found"));
         if (req.getTitle() != null) pos.setTitle(req.getTitle());
         if (req.getDescription() != null) pos.setDescription(req.getDescription());
@@ -71,7 +80,7 @@ public class AdminPositionController {
         if (req.getMaxSalary() != null) pos.setMaxSalary(new BigDecimal(req.getMaxSalary()));
         Position saved = posRepo.save(pos);
         activityLogService.log("Position " + saved.getTitle() + " updated", "POSITION");
-        return saved;
+        return PositionResponse.from(saved);
     }
 
     @DeleteMapping("/{id}")
