@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-hr_system}
       POSTGRES_USER: ${SPRING_DATASOURCE_USERNAME:-${NEON_DB_USER:-hrms_local}}
-      POSTGRES_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:-${NEON_DB_PASSWORD:?Set SPRING_DATASOURCE_PASSWORD or NEON_DB_PASSWORD}}
+      POSTGRES_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:-${NEON_DB_PASSWORD:-}}
     volumes:
       - hrms_pgdata:/var/lib/postgresql/data
     healthcheck:
