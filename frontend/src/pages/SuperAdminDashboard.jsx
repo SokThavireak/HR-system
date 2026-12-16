@@ -1,4 +1,5 @@
 import CorrectionPanel from "./CorrectionPanel";
+import WorksiteMapPicker from "../components/WorksiteMapPicker";
 import React, { useEffect, useState, useCallback } from 'react';
 import { superAdminService } from '../services/superAdminService';
 
@@ -121,10 +122,17 @@ export default function SuperAdminDashboard({ user, onLogout }) {
             <form onSubmit={handleCreateSite} className="space-y-3">
               <input
                 className="w-full rounded-lg border px-3 py-2 text-sm"
-                placeholder="Worksite name (e.g., Riverside Campus)"
+                placeholder="Worksite name (e.g., HR Main Office)"
                 value={siteForm.name}
                 onChange={(e) => setSiteForm({ ...siteForm, name: e.target.value })}
                 required
+              />
+              <WorksiteMapPicker
+                latitude={siteForm.latitude}
+                longitude={siteForm.longitude}
+                onSelect={(lat, lng) =>
+                  setSiteForm((prev) => ({ ...prev, latitude: String(lat), longitude: String(lng) }))
+                }
               />
               <div className="grid grid-cols-2 gap-3">
                 <input
