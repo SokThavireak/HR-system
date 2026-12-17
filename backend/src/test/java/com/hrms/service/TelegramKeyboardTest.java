@@ -6,8 +6,17 @@ import com.hrms.service.TelegramChatService.Keyboard;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TelegramKeyboardTest {
+    @Test
+    void limitIsScopedToTheVerifiedTelegramAccount() {
+        var limiter = new TelegramLoginLimiter(java.time.Clock.fixed(java.time.Instant.EPOCH, java.time.ZoneOffset.UTC));
+        for (int i = 0; i < 5; i++) limiter.check(1L);
+        assertThatThrownBy(() -> limiter.check(1L)).isInstanceOf(TelegramLoginLimiter.TooManyAttempts.class);
+        limiter.check(2L);
+    }
+
     @Test
     void phoneAndChatChoicesHaveDistinctTelegramActions() {
         AppTelegramProperties config = new AppTelegramProperties();
@@ -20,7 +29,7 @@ class TelegramKeyboardTest {
         assertThat(json.valueToTree(bot.keyboard(Keyboard.PHONE))
             .at("/inline_keyboard/0/0/web_app/url").asText()).isEqualTo("https://example.test/telegram");
         assertThat(json.valueToTree(bot.keyboard(Keyboard.LOGIN))
-            .at("/inline_keyboard/0/0/url").asText()).isEqualTo("https://example.test/");
+            .at("/inline_keyboard/0/0/web_app/url").asText()).isEqualTo("https://example.test/telegram");
         assertThat(bot.keyboard(Keyboard.REMOVE)).containsEntry("remove_keyboard", true);
     }
 }

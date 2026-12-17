@@ -8,11 +8,15 @@ import com.hrms.repository.TelegramAccountLinkRepository;
 import com.hrms.repository.TelegramLinkTokenRepository;
 import com.hrms.repository.UserRepository;
 import com.hrms.security.TelegramInitDataValidator;
+import com.hrms.security.TelegramInitDataValidator.VerifiedTelegramUser;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -52,6 +56,8 @@ public class TelegramService {
     private final UserRepository userRepo;
     private final AppTelegramProperties telegramProperties;
     private final TelegramInitDataValidator initDataValidator;
+    private final AuthenticationManager authentication;
+    private final TelegramLoginLimiter loginLimiter;
 
     @Transactional
     public Map<String, Object> generateLinkToken(Long userId) {
@@ -199,12 +205,61 @@ public class TelegramService {
     public Map<String, Object> exchange(String initData) {
         requireConfigured();
         var verified = initDataValidator.validate(initData);
-        var link = linkRepo.findByTelegramUserIdAndActiveTrue(verified.telegramUserId())
-            .orElseThrow(() -> new AccessDeniedException("Link Telegram in your employee profile first"));
+        String proof = unusedProof(verified);
+        var link = linkRepo.findByTelegramUserIdAndActiveTrue(verified.telegramUserId()).orElse(null);
+        if (link == null) {
+            String account = StringUtils.hasText(verified.username()) ? "@" + verified.username()
+                : "Telegram ID " + verified.telegramUserId();
+            return Map.of("loginRequired", true, "account", account);
+        }
         requireEmployee(link.getUser());
-        String proof = sha256Hex(verified.proof());
-        if (verified.issuedAt() < link.getLinkedAt().getEpochSecond() || sessions.existsByProofHash(proof))
+        if (verified.issuedAt() < link.getLinkedAt().getEpochSecond())
             throw new BadCredentialsException("Reopen the Mini App to sign in");
+        return createSession(proof, link);
+    }
+
+    public record LoginResult(long telegramId, String firstName, Map<String, Object> session) {}
+
+    @Transactional
+    public LoginResult login(String initData, String username, String password) {
+        requireConfigured();
+        var verified = initDataValidator.validate(initData);
+        String proof = unusedProof(verified);
+        long sender = verified.telegramUserId();
+        if (!StringUtils.hasText(username) || username.length() > 255
+                || !StringUtils.hasText(password) || password.length() > 1024)
+            throw new IllegalArgumentException("Enter your work email or employee ID and password.");
+        loginLimiter.check(sender);
+        String identifier = username.strip();
+        String email = identifier.contains("@") ? identifier :
+            userRepo.findByEmployeeId(identifier).map(User::getEmail).orElse("");
+        try {
+            authentication.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(email, password));
+        } catch (AuthenticationException invalid) {
+            throw new BadCredentialsException("Check your work email or employee ID and password.");
+        }
+        User user = userRepo.findByEmail(email).flatMap(u -> userRepo.findByIdForUpdate(u.getId()))
+            .orElseThrow(() -> new BadCredentialsException("Sign in again."));
+        requireEmployee(user);
+        if (linkRepo.findByTelegramUserIdAndActiveTrue(sender).isPresent()
+                || linkRepo.findByUserIdAndActiveTrue(user.getId()).isPresent())
+            throw new IllegalStateException("Account already connected. Use /logout or unlink Telegram in My Profile first.");
+
+        Instant now = Instant.now();
+        tokenRepo.findByUserIdAndUsedAtIsNull(user.getId()).forEach(token -> token.setUsedAt(now));
+        var link = linkRepo.save(TelegramAccountLink.builder().user(user).telegramUserId(sender)
+            .telegramUsername(verified.username()).linkedAt(now).build());
+        return new LoginResult(sender, user.getFirstName(), createSession(proof, link));
+    }
+
+    private String unusedProof(VerifiedTelegramUser verified) {
+        String proof = sha256Hex(verified.proof());
+        if (sessions.existsByProofHash(proof))
+            throw new BadCredentialsException("Reopen the Mini App to sign in");
+        return proof;
+    }
+
+    private Map<String, Object> createSession(String proof, TelegramAccountLink link) {
         byte[] bytes = new byte[32];
         SECURE_RANDOM.nextBytes(bytes);
         String key = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);

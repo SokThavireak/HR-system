@@ -31,9 +31,9 @@ public class TelegramChatService {
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
     private static final String LOGIN_HELP = """
-        Sign in to HR System and open My Profile → Telegram attendance.
-        Choose Create one-time link, then Open Telegram and tap Start.
-        Never send a password in this chat.""";
+        Tap Sign in to HR System below. Enter your work email or employee ID and password in the form.
+        Never send your password in this chat.
+        You can also use a one-time link from My Profile in HR System.""";
     private final TelegramAccountLinkRepository links;
     private final UserRepository users;
     private final AttendanceRepository records;

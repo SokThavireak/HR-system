@@ -51,7 +51,7 @@ public class TelegramBotApiClient {
             case PHONE -> Map.of("inline_keyboard", List.of(List.of(Map.of(
                 "text", "Open Attendance", "web_app", Map.of("url", url)))));
             case LOGIN -> Map.of("inline_keyboard", List.of(List.of(Map.of(
-                "text", "Sign in to HR System", "url", URI.create(url).resolve("/").toString()))));
+                "text", "Sign in to HR System", "web_app", Map.of("url", url)))));
             case REMOVE -> Map.of("remove_keyboard", true);
         };
     }

@@ -137,6 +137,58 @@ class M3TelegramIntegrationTest {
         assertThat(chat(2, Map.of("text", "/start " + token)).keyboard()).isEqualTo(Keyboard.MENU);
     }
 
+    private org.springframework.test.web.servlet.ResultActions miniLogin(String proof, String username, String password)
+            throws Exception {
+        return mockMvc.perform(post("/api/v1/telegram/mini-app/login")
+            .header("X-Telegram-Init-Data", proof).contentType(MediaType.APPLICATION_JSON)
+            .content(objectMapper.writeValueAsString(Map.of("username", username, "password", password))));
+    }
+
+    @Test
+    void passwordLoginConnectsOnlyVerifiedEmployeeAndLogoutRevokesSession() throws Exception {
+        String proof = buildSignedInitData(780001L, "lina_tg", Instant.now().getEpochSecond(), TEST_BOT_TOKEN);
+        mockMvc.perform(post("/api/v1/telegram/mini-app/session").header("X-Telegram-Init-Data", proof))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.loginRequired").value(true))
+            .andExpect(jsonPath("$.account").value("@lina_tg")).andExpect(jsonPath("$.session").doesNotExist());
+        miniLogin(proof, lina.getEmail(), "wrong-password").andExpect(status().isUnauthorized());
+        assertThat(tgLinkRepo.count()).isZero();
+        var result = miniLogin(proof, lina.getEmployeeId(), "LinaPass#2026!")
+            .andExpect(status().isOk()).andExpect(jsonPath("$.token").doesNotExist())
+            .andExpect(jsonPath("$.session").isString()).andReturn();
+        verify(bot).sendPrivateReply(eq(780001L), argThat(r -> r.keyboard() == Keyboard.MENU));
+        var session = objectMapper.readTree(result.getResponse().getContentAsString()).get("session").asText();
+        mockMvc.perform(get("/api/v1/telegram/mini-app/status").header("X-Telegram-Session", session))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.employee.firstName").value("Lina"));
+        String other = buildSignedInitData(780002L, "other", Instant.now().getEpochSecond(), TEST_BOT_TOKEN);
+        miniLogin(other, lina.getEmail(), "LinaPass#2026!").andExpect(status().isConflict());
+        assertThat(tgLinkRepo.findByUserId(lina.getId()).orElseThrow().getTelegramUserId()).isEqualTo(780001L);
+        mockMvc.perform(post("/api/v1/telegram/webhook")
+            .header("X-Telegram-Bot-Api-Secret-Token", TEST_WEBHOOK_SECRET)
+            .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(Map.of("message", Map.of(
+                "chat", Map.of("id", 780001L, "type", "private"), "from", Map.of("id", 780001L),
+                "message_id", 10, "date", Instant.now().getEpochSecond(), "text", "/logout")))))
+            .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/telegram/mini-app/status").header("X-Telegram-Session", session))
+            .andExpect(status().isForbidden());
+        miniLogin(proof, lina.getEmail(), "LinaPass#2026!").andExpect(status().isUnauthorized());
+        miniLogin(other, lina.getEmail(), "LinaPass#2026!").andExpect(status().isOk());
+    }
+
+    @Test
+    void passwordLoginRejectsBadProofAndInactiveEmployee() throws Exception {
+        long now = Instant.now().getEpochSecond();
+        miniLogin(buildSignedInitData(780003L, "tg", now, "wrong"), lina.getEmail(), "LinaPass#2026!")
+            .andExpect(status().isUnauthorized());
+        miniLogin(buildSignedInitData(780003L, "tg", now - 900, TEST_BOT_TOKEN), lina.getEmail(), "LinaPass#2026!")
+            .andExpect(status().isUnauthorized());
+        lina.setActive(false);
+        userRepo.save(lina);
+        String proof = buildSignedInitData(780003L, "tg", now, TEST_BOT_TOKEN);
+        miniLogin(proof, lina.getEmail(), "LinaPass#2026!").andExpect(status().isUnauthorized());
+        assertThat(tgLinkRepo.count()).isZero();
+        verifyNoInteractions(bot);
+    }
+
     @Test
     void privateChatAttendanceAndLogout() throws Exception {
         assertThat(chat(1, Map.of("text", "/login")).keyboard()).isEqualTo(Keyboard.LOGIN);

@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import api from '../services/api';
 import { captureFreshLocation } from '../services/locationHelper';
+import { BadgeCheck, Eye, EyeOff } from 'lucide-react';
 
 // Keep the attendance credential only in this Mini App instance. Share a single
 // exchange promise across duplicate React mounts and concurrent status requests.
@@ -22,12 +23,78 @@ async function attendanceHeaders() {
     const { data } = await api.post('/telegram/mini-app/session', {}, {
       headers: { 'X-Telegram-Init-Data': app.initData }
     });
+    if (data.loginRequired) return { account: data.account };
     return { 'X-Telegram-Session': data.session };
   })().catch((err) => {
     exchange = null;
     throw err;
   });
   return exchange;
+}
+
+function EmployeeSignIn({ account, onSignedIn }) {
+  const [busy, setBusy] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const [error, setError] = useState('');
+
+  async function signIn(event) {
+    event.preventDefault();
+    if (busy) return;
+    const fields = event.currentTarget.elements;
+    setBusy(true);
+    setError('');
+    try {
+      const { data } = await api.post('/telegram/mini-app/login', {
+        username: fields.username.value.trim(),
+        password: fields.password.value,
+      }, { headers: { 'X-Telegram-Init-Data': window.Telegram.WebApp.initData } });
+      onSignedIn(data.session);
+    } catch (err) {
+      setError(err.data?.error || 'Could not sign in. Check your connection and try again.');
+    } finally {
+      fields.password.value = '';
+      setVisible(false);
+      setBusy(false);
+    }
+  }
+
+  const input = 'w-full rounded-xl border border-[#cbbcaf] bg-white px-3 py-3 text-base focus:outline-none focus:ring-2 focus:ring-[#9a0002]';
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-[#efe6dd] p-4 text-[#3d2b1f]">
+      <section className="w-full max-w-sm overflow-hidden rounded-2xl bg-[#fffbf7] shadow-md">
+        <div className="flex items-center gap-2 bg-[#9a0002] px-5 py-4 text-sm font-bold text-white">
+          <BadgeCheck size={22} aria-hidden="true" /> HR System · Attendance
+        </div>
+        <form method="post" onSubmit={signIn} className="space-y-5 p-5">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">Employee sign-in</h1>
+            <p className="mt-2 break-words text-sm leading-5">Connect <strong>{account}</strong> to your HR account. You’ll stay connected until you send /logout.</p>
+          </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-semibold" htmlFor="tg-username">Work email or employee ID</label>
+            <input id="tg-username" name="username" autoComplete="username" autoCapitalize="none"
+              spellCheck={false} autoCorrect="off" className={input} maxLength={255} required />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-semibold" htmlFor="tg-password">Password</label>
+            <div className="relative">
+              <input id="tg-password" name="password" type={visible ? 'text' : 'password'}
+                autoComplete="current-password" className={input + ' pr-12'} required maxLength={1024} />
+              <button type="button" aria-label={visible ? 'Hide password' : 'Show password'}
+                className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-xl"
+                onClick={() => setVisible(!visible)}>
+                {visible ? <EyeOff size={19} /> : <Eye size={19} />}
+              </button>
+            </div>
+          </div>
+          {error && <p role="alert" className="text-sm font-medium text-[#9a0002]">{error}</p>}
+          <button className="w-full rounded-xl bg-[#9a0002] py-3 font-semibold text-white disabled:opacity-60"
+            type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in and connect'}</button>
+          <p className="text-center text-xs text-[#654f40]">Your password stays out of Telegram chat.</p>
+        </form>
+      </section>
+    </main>
+  );
 }
 
 /**
@@ -38,6 +105,7 @@ async function attendanceHeaders() {
 export default function TelegramMiniAppPage() {
 
   const [statusData, setStatusData] = useState(null);
+  const [account, setAccount] = useState('');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState('');
@@ -47,9 +115,12 @@ export default function TelegramMiniAppPage() {
     setLoading(true);
     setError('');
     try {
-      const { data } = await api.get('/telegram/mini-app/status', {
-        headers: await attendanceHeaders(),
-      });
+      const headers = await attendanceHeaders();
+      if (headers.account) {
+        setAccount(headers.account);
+        return;
+      }
+      const { data } = await api.get('/telegram/mini-app/status', { headers });
       setStatusData(data);
     } catch (err) {
       setError(err.message || 'Unable to verify Telegram session. Open this page from the HR_System Telegram bot.');
@@ -97,6 +168,14 @@ export default function TelegramMiniAppPage() {
         <p className="text-sm font-semibold" style={{ color: '#3d2b1f' }}>Verifying Telegram session...</p>
       </div>
     );
+  }
+
+  if (account) {
+    return <EmployeeSignIn account={account} onSignedIn={(session) => {
+      exchange = Promise.resolve({ 'X-Telegram-Session': session });
+      setAccount('');
+      loadStatus();
+    }} />;
   }
 
   const today = statusData?.today;

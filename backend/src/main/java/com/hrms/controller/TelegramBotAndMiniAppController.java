@@ -12,6 +12,7 @@ import com.hrms.service.TelegramChatService;
 import com.hrms.service.TelegramChatService.Keyboard;
 import com.hrms.service.TelegramChatService.Reply;
 import com.hrms.service.TelegramService;
+import com.hrms.service.TelegramLoginLimiter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -85,9 +86,28 @@ public class TelegramBotAndMiniAppController {
         return ResponseEntity.ok(Map.of("ok", true));
     }
 
-    /**
-     * Returns Mini App attendance status for the cryptographically verified Telegram user.
-     */
+    @lombok.Getter
+    @lombok.Setter
+    public static class LoginRequest {
+        private String username;
+        @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
+        private String password;
+    }
+
+    @PostMapping("/mini-app/login")
+    public ResponseEntity<Map<String, Object>> login(
+            @RequestHeader(value = "X-Telegram-Init-Data", required = false) String proof,
+            @RequestBody LoginRequest request) {
+        try {
+            var result = telegramService.login(proof, request.getUsername(), request.getPassword());
+            botApiClient.sendPrivateReply(result.telegramId(), TelegramChatService.welcome(result.firstName()));
+            return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(result.session());
+        } catch (TelegramLoginLimiter.TooManyAttempts limited) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .body(Map.of("error", "Too many attempts. Wait a minute before signing in again."));
+        }
+    }
+
     @PostMapping("/mini-app/session")
     public Map<String, Object> exchange(@RequestHeader(value = "X-Telegram-Init-Data", required = false) String proof) {
         return telegramService.exchange(proof);
