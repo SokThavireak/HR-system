@@ -1,12 +1,13 @@
 import React from 'react';
-import RolePreview from './RolePreview';
+import AdminDashboard from './AdminDashboard';
+import SuperAdminDashboard from './SuperAdminDashboard';
 
-// Previously issued viewer credentials can display the same fictional client previews only.
 export default function RestrictedViewerPage({ user, onLogout }) {
-  const role = user.roles.includes('ROLE_SUPER_ADMIN_VIEWER') ? 'ROLE_SUPER_ADMIN_VIEWER' : 'ROLE_HR_VIEWER';
-  return (
-    <div data-testid="restricted-viewer-screen">
-      <RolePreview key={role} role={role} onExit={onLogout} exitLabel="Sign out" />
-    </div>
-  );
+  if (user.roles.includes('ROLE_SUPER_ADMIN_VIEWER')) {
+    return <SuperAdminDashboard user={user} onLogout={onLogout} />;
+  }
+  if (user.roles.includes('ROLE_HR_VIEWER')) {
+    return <AdminDashboard user={user} onLogout={onLogout} />;
+  }
+  return null;
 }

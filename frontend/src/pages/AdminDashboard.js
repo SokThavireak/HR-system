@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { adminService } from "../services/adminService";
-import { activityService } from "../services/activityService";
+import { adminService as liveAdmin } from "../services/adminService";
+import { activityService as liveActivity } from "../services/activityService";
+import { demoSites, viewerData } from "./previewData";
 import AttendancePage from "./AttendancePage";
 import { ShaderAnimation } from "../components/ui/shader-animation";
-// No seed data — all data comes from the API/database
 import {
   Button, Input, Select, Textarea,
   Card, CardHeader, CardTitle, CardContent,
@@ -70,9 +70,13 @@ function StatCard({ bg, value, label, iconName }) {
 }
 
 
-export default function AdminDashboard({ user, onLogout, worksite = user?.worksite, onBack }) {
+export default function AdminDashboard({ user, onLogout, worksite, onBack }) {
   const userRoles = (user?.roles || []).map((r) => (typeof r === "object" ? r.name : r));
-  if (!userRoles.includes("ROLE_HR_ADMIN") && !(userRoles.includes("ROLE_SUPER_ADMIN") && worksite?.id)) {
+  const isReadOnly = userRoles.some(role => ["ROLE_HR_VIEWER", "ROLE_SUPER_ADMIN_VIEWER"].includes(role));
+  const site = isReadOnly ? (worksite || demoSites[0]) : (worksite || user?.worksite);
+  const sample = useMemo(() => isReadOnly ? viewerData(site) : null, [isReadOnly, site]);
+  const adminService = sample || liveAdmin;
+  if (!isReadOnly && !userRoles.includes("ROLE_HR_ADMIN") && !(userRoles.includes("ROLE_SUPER_ADMIN") && worksite?.id)) {
     if (typeof onLogout === "function") {
       onLogout();
     } else {
@@ -85,7 +89,7 @@ export default function AdminDashboard({ user, onLogout, worksite = user?.worksi
     return null;
   }
 
-  const isReadOnly = false;
+  const [revision, setRevision] = useState(0);
   const [section, setSection] = useState("dashboard");
   const [navVisible, setNavVisible] = useState(true);
   const [lastScrollY, setLastScrollY] = useState(0);
@@ -289,8 +293,11 @@ export default function AdminDashboard({ user, onLogout, worksite = user?.worksi
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground animate-header-title">
                 {SIDEBAR_ITEMS.find((s) => s.key === section)?.label || "Dashboard"}
               </h1>
-              <p className="text-xs sm:text-sm text-muted-foreground leading-none">{worksite?.name || "Admin Portal"}</p>
+              <p className="text-xs sm:text-sm text-muted-foreground leading-none">{site?.name || "Admin Portal"}</p>
             </div>
+            {isReadOnly && <span className="rounded-full border border-[#e0c6b6] bg-[#fff7ed] px-3 py-1.5 text-xs font-semibold text-[#841b1b]">
+              View only · Sample data
+            </span>}
             {onBack && <button type="button" onClick={onBack}
               className="rounded-xl border border-primary px-3 py-2 text-sm font-semibold text-primary">
               Back to Super Admin
@@ -301,7 +308,7 @@ export default function AdminDashboard({ user, onLogout, worksite = user?.worksi
               {new Date().toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}
             </time>
             <button
-              onClick={() => window.location.reload()}
+              onClick={() => isReadOnly ? setRevision(n => n + 1) : window.location.reload()}
               className="flex h-9 w-9 items-center justify-center rounded-lg bg-gray-100 text-muted-foreground hover:bg-gray-200 hover:text-foreground transition-colors cursor-pointer"
               title="Refresh page"
             >
@@ -311,14 +318,14 @@ export default function AdminDashboard({ user, onLogout, worksite = user?.worksi
         </header>
 
         <main className="relative flex-1 overflow-y-auto p-8" style={{ background: "transparent" }}>
-          <PageTransition variant="fadeUp" keyProp={section}>
-            {section === "dashboard" && <DashboardView user={user} />}
-            {section === "users" && <UserManagementView showToast={showToast} isReadOnly={isReadOnly} />}
-            {section === "categories" && <CategoryView isReadOnly={isReadOnly} />}
-            {section === "attendance" && <AttendancePage showSidebar={false} admin isReadOnly={isReadOnly} user={user} />}
-            {section === "leaves" && <LeaveApprovalsView showToast={showToast} isReadOnly={isReadOnly} />}
-            {section === "payroll" && <PayrollView showToast={showToast} isReadOnly={isReadOnly} />}
-            {section === "performance" && <PerformanceView showToast={showToast} isReadOnly={isReadOnly} />}
+          <PageTransition key={revision} variant="fadeUp" keyProp={section}>
+            {section === "dashboard" && <DashboardView user={user} adminService={adminService} activityService={sample || liveActivity} />}
+            {section === "users" && <UserManagementView adminService={adminService} showToast={showToast} isReadOnly={isReadOnly} />}
+            {section === "categories" && <CategoryView adminService={adminService} isReadOnly={isReadOnly} />}
+            {section === "attendance" && <AttendancePage showSidebar={false} admin isReadOnly={isReadOnly} user={user} sample={sample} />}
+            {section === "leaves" && <LeaveApprovalsView adminService={adminService} showToast={showToast} isReadOnly={isReadOnly} />}
+            {section === "payroll" && <PayrollView adminService={adminService} showToast={showToast} isReadOnly={isReadOnly} />}
+            {section === "performance" && <PerformanceView adminService={adminService} showToast={showToast} isReadOnly={isReadOnly} />}
           </PageTransition>
         </main>
       </div>
@@ -332,7 +339,7 @@ export default function AdminDashboard({ user, onLogout, worksite = user?.worksi
 /* ═══════════════════════════════════════════
    DEPARTMENT & POSITION MANAGEMENT
    ═══════════════════════════════════════════ */
-function CategoryView({ isReadOnly }) {
+function CategoryView({ adminService, isReadOnly }) {
   const [departments, setDepartments] = useState([]);
   const [positions, setPositions] = useState([]);
   const [activeTab, setActiveTab] = useState("departments");
@@ -719,7 +726,7 @@ function DonutChart({ segments, size = 120 }) {
 /* ═══════════════════════════════════════════
    DASHBOARD OVERVIEW
    ═══════════════════════════════════════════ */
-function DashboardView({ user }) {
+function DashboardView({ user, adminService, activityService }) {
   const [stats, setStats] = useState(null);
   const [recentActivities, setRecentActivities] = useState([]);
   const [viewAllOpen, setViewAllOpen] = useState(false);
@@ -1045,7 +1052,7 @@ function DashboardView({ user }) {
 /* ═══════════════════════════════════════════
    USER MANAGEMENT
    ═══════════════════════════════════════════ */
-function UserManagementView({ showToast, isReadOnly }) {
+function UserManagementView({ adminService, showToast, isReadOnly }) {
   const [users, setUsers] = useState([]);
   const [search, setSearch] = useState("");
   const [filterEmployeeId, setFilterEmployeeId] = useState("");
@@ -1703,7 +1710,7 @@ function UserManagementView({ showToast, isReadOnly }) {
 /* ═══════════════════════════════════════════
    LEAVE APPROVALS
    ═══════════════════════════════════════════ */
-function LeaveApprovalsView({ showToast, isReadOnly }) {
+function LeaveApprovalsView({ adminService, showToast, isReadOnly }) {
   const [leaves, setLeaves] = useState([]);
   const [historyLeaves, setHistoryLeaves] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -2082,7 +2089,7 @@ function LeaveApprovalsView({ showToast, isReadOnly }) {
 /* ═══════════════════════════════════════════
    PAYROLL
    ═══════════════════════════════════════════ */
-function PayrollView({ showToast, isReadOnly }) {
+function PayrollView({ adminService, showToast, isReadOnly }) {
   const [payrolls, setPayrolls] = useState([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(0);
@@ -2654,7 +2661,7 @@ function PayrollView({ showToast, isReadOnly }) {
 /* ═══════════════════════════════════════════
    PERFORMANCE REVIEWS
    ═══════════════════════════════════════════ */
-function PerformanceView({ showToast, isReadOnly }) {
+function PerformanceView({ adminService, showToast, isReadOnly }) {
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filterUser, setFilterUser] = useState("");

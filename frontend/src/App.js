@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import LoginPage from './pages/LoginPage';
-import RolePreview from './pages/RolePreview';
-import { exampleEmployee } from './pages/clientDemo';
+import { clientDemos, exampleEmployee } from './pages/clientDemo';
 import AdminDashboard from './pages/AdminDashboard';
 import EmployeeDashboard from './pages/EmployeeDashboard';
 import RestrictedViewerPage from './pages/RestrictedViewerPage';
@@ -96,9 +95,11 @@ export default function App() {
     <EmployeeDashboard demo user={exampleEmployee} onLogout={() => setPreview(null)} />
   );
 
-  if (!user && preview) return (
-    <RolePreview key={preview} role={preview} onExit={() => setPreview(null)} />
-  );
+  if (!user && viewerRoles.includes(preview)) {
+    const demo = clientDemos.find(item => item.destination === preview);
+    const viewer = { roles: [preview], firstName: demo.label.replace(' Viewer', ''), lastName: 'Viewer', email: demo.email };
+    return <RestrictedViewerPage user={viewer} onLogout={() => setPreview(null)} />;
+  }
 
   if (!user) return (
     <LoginPage

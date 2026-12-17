@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -24,8 +24,6 @@ const dialogVariants = {
 };
 
 export function Modal({ open, onClose, title, children, footer, maxWidthClass = "max-w-lg", bodyClassName = "px-6 py-4" }) {
-  const overlayRef = useRef(null);
-
   useEffect(() => {
     if (!open) return;
     const onKey = (e) => { if (e.key === "Escape") onClose(); };
@@ -43,14 +41,13 @@ export function Modal({ open, onClose, title, children, footer, maxWidthClass = 
     <AnimatePresence>
       {open && (
         <motion.div
-          ref={overlayRef}
           variants={overlayVariants}
           initial="hidden"
           animate="visible"
           exit="hidden"
           transition={{ duration: 0.15 }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
-          onClick={(e) => { if (e.target === overlayRef.current) onClose(); }}
+          onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
         >
           <motion.div
             variants={dialogVariants}

@@ -8,65 +8,75 @@ const team = [
   ['Bora Meas', 'Operations', 'Analyst', '08:58', '17:41', 'Present', 1350, '4.4'],
 ];
 
-const sites = [
-  ['Riverside Studio', 'Phnom Penh', 'Soriya Ka', '6', 'Active'],
-  ['Garden Office', 'Siem Reap', 'Maly Chea', '4', 'Active'],
-  ['West Workshop', 'Battambang', 'Vanna Ros', '3', 'Active'],
-];
+export const demoSites = ['Riverside Studio', 'Garden Office', 'West Workshop']
+  .map((name, index) => ({ id: index + 1, name, active: true }));
 
-const leave = [
-  ['Sophea Lim', 'Annual', '23–24 Dec', '2 days', 'Pending'],
-  ['Dara Chan', 'Annual', '28 Dec', '1 day', 'Pending'],
-  ['Lina Kim', 'Sick', '17 Dec', '1 day', 'Approved'],
-  ['Bora Meas', 'Annual', '10–11 Dec', '2 days', 'Approved'],
-];
+const hrNames = ['Soriya Ka', 'Maly Chea', 'Vanna Ros'];
+const names = [team.map(row => row[0]), ['Rina Ly', 'Chanthy Long', 'Piseth Ouk', 'Nary Keo'],
+  ['Samnang Mao', 'Kunthea Yem', 'Vichea Nuon']];
 
-const times = ['Employee', 'Check-in', 'Check-out', 'Status'];
-const today = team.map(([name, , , start, end, status]) => [name, start, end, status]);
-const sitesTable = ['Worksite', 'City', 'HR Admin', 'Employees', 'Status'];
-const currency = amount => '$' + amount.toLocaleString('en-US');
+function person(name, worksite, id, accountType) {
+  const [firstName, lastName] = name.split(' ');
+  return { id, firstName, lastName, accountType, roles: [accountType], worksite, active: true,
+    employeeId: String(id).padStart(6, '0'), email: name.toLowerCase().replace(' ', '.') + '@example.test' };
+}
 
-export const samples = {
-  super: {
-    user: 'Sokha Chhay',
-    scope: 'All worksites',
-    stats: [['Active worksites', '3'], ['HR admins', '3'], ['Employees', '13']],
-    sections: [
-      ['Worksites', sitesTable, sites],
-      ['HR accounts', ['HR Admin', 'Worksite', 'Email', 'Status'],
-        sites.map(([site, , name], i) => [name, site, 'hr' + (i + 1) + '@example.test', 'Active'])],
-      ['Assignments', ['Employee', 'Position', 'Worksite'], [
-        ...team.map(([name, , position]) => [name, position, sites[0][0]]),
-        ...['Rina Ly', 'Chanthy Long', 'Piseth Ouk', 'Nary Keo', 'Samnang Mao', 'Kunthea Yem', 'Vichea Nuon']
-          .map((name, i) => [name, team[i % team.length][2], sites[i < 4 ? 1 : 2][0]]),
-      ]],
-    ],
-  },
-  hr: {
-    user: 'Soriya Ka',
-    scope: sites[0][0],
-    stats: [['Employees', '6'], ['Clocked in', '5 / 6'], ['Pending leave', '2']],
-    sections: [
-      ['Dashboard', ['Time', 'Employee', 'Activity'], [
-        ['17:50', 'Rith Sok', 'Checked out'],
-        ['17:42', 'Dara Chan', 'Checked out'],
-        ['17:41', 'Bora Meas', 'Checked out'],
-        ['17:33', 'Sophea Lim', 'Checked out'],
-        ['17:30', 'Nita Heng', 'Checked out'],
-        ['15:06', 'Sophea Lim', 'Requested 2 days of annual leave'],
-      ], 'Recent activity'],
-      ['Employees', ['Employee', 'Department', 'Position', 'Status'],
-        team.map(([name, department, position]) => [name, department, position, 'Active'])],
-      ['Departments', ['Department', 'Positions', 'Employees'], ['Design', 'Engineering', 'Operations'].map(dep => {
-        const members = team.filter(person => person[1] === dep);
-        return [dep, members.map(person => person[2]).join(', '), String(members.length)];
-      })],
-      ['Attendance', times, today],
-      ['Leave requests', ['Employee', 'Type', 'Dates', 'Duration', 'Status'], leave],
-      ['Payroll', ['Employee', 'Period', 'Net pay', 'Status'],
-        team.map(person => [person[0], 'Nov 2026', currency(person[6]), 'Paid'])],
-      ['Performance', ['Employee', 'Department', 'Review period', 'Score'],
-        team.map(person => [person[0], person[1], 'Q4 2026', person[7] + ' / 5'])],
-    ],
-  },
-};
+export const demoAssignments = demoSites.flatMap((site, i) => [
+  person(hrNames[i], site, 900 + i, 'ROLE_HR_ADMIN'),
+  ...names[i].map((name, j) => ({
+    ...person(name, site, site.id * 100 + j + 1, 'ROLE_EMPLOYEE'),
+    department: team[j][1], position: team[j][2], baseSalary: team[j][6] + 100,
+    hireDate: '2024-05-06', workStartTime: '09:00', workHoursPerDay: 8, workingDaysPerMonth: 22,
+    ilLeaveEntitlement: 18, ilLeaveUsed: 2, sickLeaveEntitlement: 7, sickLeaveUsed: 1,
+  })),
+]);
+
+// Match the existing dashboards' read methods. No HTTP client or write operations.
+export function viewerData(site = demoSites[0]) {
+  const users = demoAssignments.filter(u => u.accountType === 'ROLE_EMPLOYEE' && u.worksite.id === site.id);
+  const day = new Date().toISOString().slice(0, 10);
+  const monthStart = day.slice(0, 7) + '-01';
+  const departments = [...new Set(users.map(u => u.department))].map((name, i) => ({ id: i + 1, name }));
+  const positions = users.map(u => ({ id: u.id, title: u.position,
+    department: departments.find(d => d.name === u.department), minSalary: 900, maxSalary: 2200 }));
+  const attendance = users.flatMap((user, i) => {
+    const [, , , start, end, status] = team[i];
+    if (status === 'On leave') return [];
+    return { id: user.id, user, date: day, clockInTime: day + 'T' + start, clockOutTime: day + 'T' + end,
+      hoursWorked: 8, overtimeHours: 0, status: status.toUpperCase(), lateMinutes: status === 'Late' ? 24 : 0 };
+  });
+  const leaves = users.slice(0, 3).map((user, i) => ({ id: user.id, user, startDate: day, endDate: day,
+    totalDays: 1, leaveType: i === 2 ? 'SICK' : 'IL', status: i === 2 ? 'APPROVED' : 'PENDING',
+    reason: i === 2 ? 'Sick leave' : 'Family event', createdAt: day + 'T08:30:00' }));
+  const payrolls = users.map(user => ({ id: user.id, user, payPeriodStart: monthStart, payPeriodEnd: day,
+    baseSalary: user.baseSalary, grossSalary: user.baseSalary, netSalary: user.baseSalary - 100,
+    totalDeductions: 100, taxDeduction: 100, status: 'PAID', paymentDate: day }));
+  const reviews = users.map((employee, i) => ({ id: employee.id, employee, createdAt: day + 'T10:00:00',
+    reviewPeriodStart: monthStart, reviewPeriodEnd: day, overallScore: Number(team[i][7]),
+    qualityScore: 5, productivityScore: 4, communicationScore: 5, teamworkScore: 4, punctualityScore: 4,
+    goals: 'Lead the next team workshop', feedback: 'Clear handovers and consistent delivery.' }));
+  const activity = attendance.map(({ id, user, clockInTime }) => ({
+    id, timestamp: clockInTime, type: 'ATTENDANCE', message: user.firstName + ' ' + user.lastName + ' checked in',
+  }));
+  const response = data => Promise.resolve({ data });
+  const record = rows => id => response(rows.find(row => row.id === id));
+  return {
+    getDashboardStats: () => response({
+      totalEmployees: users.length, pendingLeaves: leaves.filter(l => l.status === 'PENDING').length,
+      totalPayroll: payrolls.reduce((sum, p) => sum + p.netSalary, 0),
+      attendanceRate: Math.round(100 * attendance.length / users.length),
+      departmentBreakdown: departments.map(({ name }) => ({
+        department: name, count: users.filter(u => u.department === name).length,
+      })),
+    }),
+    getRecentActivity: () => response(activity), getAllActivity: () => response(activity),
+    getDepartmentList: () => response(departments), getPositionList: () => response(positions),
+    getUsers: (search = '') => response(users.filter(u =>
+      [u.firstName, u.lastName, u.email, u.employeeId].join(' ').toLowerCase().includes(search.toLowerCase()))),
+    getAllAttendance: () => response(attendance),
+    getLeaves: status => response(leaves.filter(l => l.status === status)), getLeave: record(leaves),
+    getPayrolls: () => response([...payrolls]), getPayroll: record(payrolls),
+    getReviews: () => response([...reviews]), getReview: record(reviews),
+    getEmployeePerformance: id => response(reviews.filter(r => r.employee.employeeId === id)),
+  };
+}

@@ -1,6 +1,6 @@
 import CorrectionPanel from "./CorrectionPanel";
 import React, { useEffect, useMemo, useState, useRef } from "react";
-import { attendanceService } from "../services/attendanceService";
+import { attendanceService as liveAttendance } from "../services/attendanceService";
 import ToastContainer from "../components/common/ToastContainer";
 import { useToast } from "../hooks/useToast";
 import {
@@ -117,7 +117,9 @@ function buildSeedData() {
 /* ═══════════════════════════════════════════
    MAIN COMPONENT
    ═══════════════════════════════════════════ */
-const AttendancePage = ({ showSidebar = true, standalone = false, admin = false, user = null, isReadOnly = false }) => {
+const AttendancePage = ({ showSidebar = true, standalone = false, admin = false, user = null, isReadOnly = false, sample }) => {
+  const attendanceService = isReadOnly ? sample : liveAttendance;
+  const filterStorage = isReadOnly ? null : window.localStorage;
   const { toasts, showToast, removeToast } = useToast();
 
   const [loading, setLoading] = useState(true);
@@ -135,7 +137,7 @@ const AttendancePage = ({ showSidebar = true, standalone = false, admin = false,
   // Initialize admin-only filters empty for employees (skip localStorage)
   const initFilter = (key, defaultVal) => {
     if (isEmployee) return "";
-    return localStorage.getItem(key) || defaultVal;
+    return filterStorage?.getItem(key) || defaultVal;
   };
 
   // ─── Filter state ───
@@ -145,25 +147,25 @@ const AttendancePage = ({ showSidebar = true, standalone = false, admin = false,
 
   const [filterType, setFilterType] = useState(() => {
     // Clear stale filter keys and default to "all"
-    localStorage.setItem("att_filterType", "all");
-    localStorage.removeItem("att_filterUserId");
-    localStorage.removeItem("att_filterName");
-    localStorage.removeItem("att_filterStatus");
-    localStorage.removeItem("att_filterDept");
+    filterStorage?.setItem("att_filterType", "all");
+    filterStorage?.removeItem("att_filterUserId");
+    filterStorage?.removeItem("att_filterName");
+    filterStorage?.removeItem("att_filterStatus");
+    filterStorage?.removeItem("att_filterDept");
     return "all";
   });
-  const [filterDay, setFilterDay] = useState(() => localStorage.getItem("att_filterDay") || today);
-  const [filterStartDate, setFilterStartDate] = useState(() => localStorage.getItem("att_filterStartDate") || today);
-  const [filterEndDate, setFilterEndDate] = useState(() => localStorage.getItem("att_filterEndDate") || today);
-  const [filterMonth, setFilterMonth] = useState(() => localStorage.getItem("att_filterMonth") || String(curMonth));
-  const [filterYear, setFilterYear] = useState(() => localStorage.getItem("att_filterYear") || String(curYear));
+  const [filterDay, setFilterDay] = useState(() => filterStorage?.getItem("att_filterDay") || today);
+  const [filterStartDate, setFilterStartDate] = useState(() => filterStorage?.getItem("att_filterStartDate") || today);
+  const [filterEndDate, setFilterEndDate] = useState(() => filterStorage?.getItem("att_filterEndDate") || today);
+  const [filterMonth, setFilterMonth] = useState(() => filterStorage?.getItem("att_filterMonth") || String(curMonth));
+  const [filterYear, setFilterYear] = useState(() => filterStorage?.getItem("att_filterYear") || String(curYear));
   const [filterName, setFilterName] = useState(() => initFilter("att_filterName", ""));
   const [filterId, setFilterId] = useState(() => initFilter("att_filterId", ""));
   const [filterIdInput, setFilterIdInput] = useState(() => initFilter("att_filterId", ""));
   const [filterUserId, setFilterUserId] = useState(() => initFilter("att_filterUserId", ""));
   const [filterUserIdInput, setFilterUserIdInput] = useState(() => initFilter("att_filterUserId", ""));
   const [filterLetter, setFilterLetter] = useState(() => initFilter("att_filterLetter", ""));
-  const [filterStatus, setFilterStatus] = useState(() => localStorage.getItem("att_filterStatus") || "");
+  const [filterStatus, setFilterStatus] = useState(() => filterStorage?.getItem("att_filterStatus") || "");
   const [filterDept, setFilterDept] = useState(() => initFilter("att_filterDept", ""));
 
   // Auto-filter for non-admin employees — lock to their own record
@@ -172,21 +174,21 @@ const AttendancePage = ({ showSidebar = true, standalone = false, admin = false,
 
 
   // ─── Persist filter state to localStorage (date filters only for employees) ───
-  useEffect(() => { localStorage.setItem("att_filterType", filterType); }, [filterType]);
-  useEffect(() => { localStorage.setItem("att_filterDay", filterDay); }, [filterDay]);
-  useEffect(() => { localStorage.setItem("att_filterStartDate", filterStartDate); }, [filterStartDate]);
-  useEffect(() => { localStorage.setItem("att_filterEndDate", filterEndDate); }, [filterEndDate]);
-  useEffect(() => { localStorage.setItem("att_filterMonth", filterMonth); }, [filterMonth]);
-  useEffect(() => { localStorage.setItem("att_filterYear", filterYear); }, [filterYear]);
-  useEffect(() => { localStorage.setItem("att_filterStatus", filterStatus); }, [filterStatus]);
-  useEffect(() => { if (!isEmployee) localStorage.setItem("att_filterName", filterName); }, [filterName, isEmployee]);
-  useEffect(() => { if (!isEmployee) localStorage.setItem("att_filterId", filterId); }, [filterId, isEmployee]);
-  useEffect(() => { if (!isEmployee) localStorage.setItem("att_filterUserId", filterUserId); }, [filterUserId, isEmployee]);
+  useEffect(() => { filterStorage?.setItem("att_filterType", filterType); }, [filterType]);
+  useEffect(() => { filterStorage?.setItem("att_filterDay", filterDay); }, [filterDay]);
+  useEffect(() => { filterStorage?.setItem("att_filterStartDate", filterStartDate); }, [filterStartDate]);
+  useEffect(() => { filterStorage?.setItem("att_filterEndDate", filterEndDate); }, [filterEndDate]);
+  useEffect(() => { filterStorage?.setItem("att_filterMonth", filterMonth); }, [filterMonth]);
+  useEffect(() => { filterStorage?.setItem("att_filterYear", filterYear); }, [filterYear]);
+  useEffect(() => { filterStorage?.setItem("att_filterStatus", filterStatus); }, [filterStatus]);
+  useEffect(() => { if (!isEmployee) filterStorage?.setItem("att_filterName", filterName); }, [filterName, isEmployee]);
+  useEffect(() => { if (!isEmployee) filterStorage?.setItem("att_filterId", filterId); }, [filterId, isEmployee]);
+  useEffect(() => { if (!isEmployee) filterStorage?.setItem("att_filterUserId", filterUserId); }, [filterUserId, isEmployee]);
   // Sync committed filter values → input fields (for initial load from localStorage)
   useEffect(() => { setFilterIdInput(filterId); }, [filterId]);
   useEffect(() => { setFilterUserIdInput(filterUserId); }, [filterUserId]);
-  useEffect(() => { if (!isEmployee) localStorage.setItem("att_filterLetter", filterLetter); }, [filterLetter, isEmployee]);
-  useEffect(() => { if (!isEmployee) localStorage.setItem("att_filterDept", filterDept); }, [filterDept, isEmployee]);
+  useEffect(() => { if (!isEmployee) filterStorage?.setItem("att_filterLetter", filterLetter); }, [filterLetter, isEmployee]);
+  useEffect(() => { if (!isEmployee) filterStorage?.setItem("att_filterDept", filterDept); }, [filterDept, isEmployee]);
 
   // ─── Build seed data ONCE ───
   const seedData = useMemo(() => buildSeedData(), []);
@@ -244,7 +246,7 @@ const AttendancePage = ({ showSidebar = true, standalone = false, admin = false,
       });
 
     return () => { cancelled = true; };
-  }, [dateRange, seedData, effectiveFilterUserId, filterId, isEmployee, refreshTrigger]);
+  }, [dateRange, seedData, effectiveFilterUserId, filterId, isEmployee, refreshTrigger, attendanceService]);
 
   // ─── Filter + Sort records ───
   const filtered = useMemo(() => {
