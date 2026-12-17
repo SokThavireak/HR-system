@@ -8,10 +8,15 @@ import com.hrms.entity.Attendance;
 import com.hrms.entity.User;
 import com.hrms.service.AttendanceService;
 import com.hrms.service.TelegramBotApiClient;
+import com.hrms.service.TelegramChatService;
+import com.hrms.service.TelegramChatService.Keyboard;
+import com.hrms.service.TelegramChatService.Reply;
 import com.hrms.service.TelegramService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -26,11 +31,8 @@ public class TelegramBotAndMiniAppController {
     private final TelegramService telegramService;
     private final AttendanceService attendanceService;
     private final TelegramBotApiClient botApiClient;
+    private final TelegramChatService chat;
 
-    /**
-     * Receives Telegram Bot webhook updates for private-chat /start <token> account linking.
-     * Protected by X-Telegram-Bot-Api-Secret-Token verified in constant time.
-     */
     @PostMapping("/webhook")
     public ResponseEntity<Map<String, Object>> handleWebhook(
             @RequestHeader(value = "X-Telegram-Bot-Api-Secret-Token", required = false) String secretHeader,
@@ -39,46 +41,48 @@ public class TelegramBotAndMiniAppController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .body(Map.of("error", "Invalid Telegram webhook secret"));
         }
-
-        JsonNode message = update != null ? update.get("message") : null;
-        if (message == null || !message.hasNonNull("text")) {
-            return ResponseEntity.ok(Map.of("ok", true, "ignored", true));
+        var ignored = ResponseEntity.<Map<String, Object>>ok(Map.of("ok", true, "ignored", true));
+        JsonNode message = update.path("message");
+        if (!message.hasNonNull("text") && !message.hasNonNull("location")) return ignored;
+        String type = message.path("chat").path("type").asText();
+        long sender = message.path("from").path("id").asLong();
+        long chatId = message.path("chat").path("id").asLong();
+        String text = message.path("text").asText("").strip();
+        boolean linking = text.startsWith("/start ");
+        if (!"private".equals(type)) {
+            if (linking) return ResponseEntity.badRequest().body(Map.of("error", "Private chat required"));
+            return ignored;
         }
+        if (sender <= 0 || message.path("from").path("is_bot").asBoolean()
+                || (chatId != sender && message.path("chat").has("id"))
+                || message.has("forward_origin") || message.has("forward_date")) return ignored;
 
-        String text = message.get("text").asText("").trim();
-        String chatType = message.has("chat") && message.get("chat").hasNonNull("type")
-            ? message.get("chat").get("type").asText() : "";
-        Long chatId = message.has("chat") && message.get("chat").hasNonNull("id")
-            ? message.get("chat").get("id").asLong() : null;
-
-        if (!text.startsWith("/start ")) {
-            if ("private".equalsIgnoreCase(chatType) && chatId != null) {
-                botApiClient.sendPrivateReply(
-                    chatId,
-                    "Use the Attendance menu button to check in or check out. To link your account, open Profile in HR_System and create a one-time link.",
-                    true
-                );
+        if (linking) {
+            try {
+                var result = telegramService.consumePrivateChatStartLink(text.substring(7).strip(), sender,
+                    message.path("from").path("username").asText(null), type);
+                if (chatId == sender) botApiClient.sendPrivateReply(chatId,
+                    TelegramChatService.welcome((String) result.get("employeeName")));
+                return ResponseEntity.ok(result);
+            } catch (AuthenticationException | AccessDeniedException | IllegalStateException | IllegalArgumentException ex) {
+                if (chatId != sender) throw ex;
+                botApiClient.sendPrivateReply(chatId, new Reply(
+                    "This link could not be used. Send /start to check your account or create a fresh link in My Profile.", Keyboard.LOGIN));
+                return ignored;
             }
-            return ResponseEntity.ok(Map.of("ok", true, "ignored", true));
         }
-
-        String[] parts = text.split("\\s+", 2);
-        String token = parts.length > 1 ? parts[1].trim() : "";
-        Long telegramUserId = message.has("from") && message.get("from").hasNonNull("id")
-            ? message.get("from").get("id").asLong() : null;
-        String telegramUsername = message.has("from") && message.get("from").hasNonNull("username")
-            ? message.get("from").get("username").asText() : null;
-
-        Map<String, Object> result = telegramService.consumePrivateChatStartLink(
-            token, telegramUserId, telegramUsername, chatType);
-        if (chatId != null) {
-            botApiClient.sendPrivateReply(
-                chatId,
-                "Your Telegram account is now linked to HR_System. Refresh your Profile page, then open the Attendance menu to check in or check out.",
-                true
-            );
+        if (chatId != sender) return ignored;
+        Reply reply;
+        try {
+            reply = chat.handle(sender, message);
+        } catch (AccessDeniedException denied) {
+            reply = new Reply("An active employee account is required. Contact HR or use /logout.", Keyboard.REMOVE);
+        } catch (IllegalArgumentException | IllegalStateException rejected) {
+            reply = new Reply(rejected.getMessage() + "\nUse /checkin or /checkout to try again.", Keyboard.MENU);
         }
-        return ResponseEntity.ok(result);
+        if (reply == null) return ignored;
+        botApiClient.sendPrivateReply(chatId, reply);
+        return ResponseEntity.ok(Map.of("ok", true));
     }
 
     /**

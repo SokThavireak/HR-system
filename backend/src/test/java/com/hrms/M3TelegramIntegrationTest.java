@@ -8,6 +8,11 @@ import com.hrms.entity.User;
 import com.hrms.entity.Worksite;
 import com.hrms.repository.*;
 import com.hrms.service.TelegramService;
+import com.hrms.service.TelegramBotApiClient;
+import com.hrms.service.TelegramChatService.Keyboard;
+import com.hrms.service.TelegramChatService.Reply;
+import org.mockito.ArgumentCaptor;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,6 +32,7 @@ import java.time.Instant;
 import java.util.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -53,6 +59,7 @@ class M3TelegramIntegrationTest {
     @Autowired private TelegramAccountLinkRepository tgLinkRepo;
     @Autowired private TelegramLinkTokenRepository tgTokenRepo;
     @Autowired private PasswordEncoder passwordEncoder;
+    @MockBean private TelegramBotApiClient bot;
 
     private Worksite site;
     private User lina;
@@ -105,6 +112,84 @@ class M3TelegramIntegrationTest {
 
         linaJwt = login("lina.tg@example.test", "LinaPass#2026!");
         noraJwt = login("nora.tg@example.test", "NoraPass#2026!");
+    }
+
+    private Reply chat(int id, Map<String, ?> content) throws Exception {
+        clearInvocations(bot);
+        var message = new HashMap<String, Object>(Map.of(
+            "message_id", id, "date", Instant.now().getEpochSecond(),
+            "chat", Map.of("type", "private", "id", 777001L), "from", Map.of("id", 777001L)));
+        message.putAll(content);
+        mockMvc.perform(post("/api/v1/telegram/webhook")
+                .header("X-Telegram-Bot-Api-Secret-Token", TEST_WEBHOOK_SECRET)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("message", message))))
+            .andExpect(status().isOk());
+        ArgumentCaptor<Reply> reply = ArgumentCaptor.forClass(Reply.class);
+        verify(bot, atMostOnce()).sendPrivateReply(eq(777001L), reply.capture());
+        return reply.getAllValues().isEmpty() ? null : reply.getValue();
+    }
+
+    private void linkChat() throws Exception {
+        var response = mockMvc.perform(post("/api/v1/employee/telegram/link-token")
+            .header("Authorization", "Bearer " + linaJwt)).andExpect(status().isOk()).andReturn();
+        String token = objectMapper.readTree(response.getResponse().getContentAsString()).get("token").asText();
+        assertThat(chat(2, Map.of("text", "/start " + token)).keyboard()).isEqualTo(Keyboard.MENU);
+    }
+
+    @Test
+    void privateChatAttendanceAndLogout() throws Exception {
+        assertThat(chat(1, Map.of("text", "/login")).keyboard()).isEqualTo(Keyboard.LOGIN);
+        linkChat();
+        assertThat(chat(3, Map.of("text", "/start")).text()).contains("Lina");
+        assertThat(chat(4, Map.of("text", "/checkout")).text()).contains("Check in first");
+        assertThat(chat(5, Map.of("text", "/checkin")).keyboard()).isEqualTo(Keyboard.LOCATION);
+        var point = Map.of("location", Map.of("latitude", site.getLatitude(),
+            "longitude", site.getLongitude(), "horizontal_accuracy", 8));
+        assertThat(chat(6, point).text()).contains("Checked in");
+        assertThat(chat(6, point)).isNull();
+        assertThat(chat(7, point).text()).contains("No current request");
+        assertThat(chat(8, Map.of("text", "Check out")).keyboard()).isEqualTo(Keyboard.LOCATION);
+        assertThat(chat(9, Map.of("location", Map.of("latitude", 0, "longitude", 0,
+            "horizontal_accuracy", 5))).text()).contains("100 m");
+        assertThat(attendanceRepo.findAll().get(0).getClockOutTime()).isNull();
+        chat(10, Map.of("text", "/checkout"));
+        assertThat(chat(11, point).text()).contains("Checked out");
+        assertThat(attendanceRepo.count()).isEqualTo(1);
+        var yesterday = java.time.LocalDate.now().minusDays(1);
+        attendanceRepo.save(com.hrms.entity.Attendance.builder().user(nora).date(yesterday).build());
+        assertThat(chat(12, Map.of("text", "/history")).text())
+            .contains(java.time.LocalDate.now().toString()).doesNotContain(yesterday.toString());
+        assertThat(chat(13, Map.of("text", "/logout")).keyboard()).isEqualTo(Keyboard.REMOVE);
+        assertThat(tgLinkRepo.count()).isZero();
+        assertThat(chat(14, Map.of("text", "/history")).keyboard()).isEqualTo(Keyboard.LOGIN);
+    }
+
+    @Test
+    void rejectUnsafeLocationsAndProtectHistory() throws Exception {
+        linkChat();
+        var point = Map.of("latitude", site.getLatitude(), "longitude", site.getLongitude(), "horizontal_accuracy", 6);
+        chat(3, Map.of("text", "Check in"));
+        var link = tgLinkRepo.findByUserId(lina.getId()).orElseThrow();
+        link.setLocationRequestedAt(Instant.now().minusSeconds(61));
+        tgLinkRepo.save(link);
+        assertThat(chat(4, Map.of("location", point)).text()).contains("No current request");
+        chat(5, Map.of("text", "/checkin"));
+        assertThat(chat(6, Map.of("location", point, "forward_origin", Map.of("type", "user")))).isNull();
+        assertThat(chat(7, Map.of("location", Map.of("latitude", site.getLatitude(),
+            "longitude", site.getLongitude()))).keyboard()).isEqualTo(Keyboard.PHONE);
+        chat(8, Map.of("text", "/checkin"));
+        chat(9, Map.of("text", "/cancel"));
+        assertThat(chat(10, Map.of("location", point)).text()).contains("No current request");
+        chat(11, Map.of("text", "/checkin"));
+        assertThat(chat(12, Map.of("location", point, "date", Instant.now().minusSeconds(65).getEpochSecond()))).isNull();
+        assertThat(chat(13, Map.of("text", "/gps")).keyboard()).isEqualTo(Keyboard.PHONE);
+        assertThat(chat(14, Map.of("text", "/history", "chat", Map.of("type", "group", "id", -1)))).isNull();
+        assertThat(chat(15, Map.of("text", "/history", "from", Map.of("id", 123)))).isNull();
+        lina.setActive(false);
+        userRepo.save(lina);
+        assertThat(chat(16, Map.of("text", "History")).text()).contains("active employee");
+        assertThat(attendanceRepo.count()).isZero();
     }
 
     private String login(String email, String password) throws Exception {

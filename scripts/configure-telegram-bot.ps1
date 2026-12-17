@@ -2,11 +2,51 @@
 # Requires environment variables:
 #   APP_TELEGRAM_BOT_TOKEN      - BotFather token (never echoed)
 #   APP_TELEGRAM_WEBHOOK_SECRET - Secret header value (1-256 chars: A-Za-z0-9_-)
-#   APP_PUBLIC_BASE_URL         - Approved HTTPS origin (e.g., https://demo.example.com)
+#   APP_PUBLIC_BASE_URL         - Approved HTTPS backend origin
+#   APP_TELEGRAM_MINI_APP_URL   - Optional separate frontend URL including /telegram
+# Use -CommandsOnly after backend upgrades to preserve the webhook and Mini App.
+param([switch]$CommandsOnly)
 
 $ErrorActionPreference = "Stop"
 
 $botToken = $env:APP_TELEGRAM_BOT_TOKEN
+if (!$botToken) { throw "Set APP_TELEGRAM_BOT_TOKEN first." }
+$VerbosePreference = 'SilentlyContinue'
+$DebugPreference = 'SilentlyContinue'
+
+function Set-PrivateAttendanceCommands {
+    $commands = @(
+        @{ command = 'start'; description = 'Open the attendance menu' }
+        @{ command = 'login'; description = 'Connect your HR account' }
+        @{ command = 'checkin'; description = 'Check in at your worksite' }
+        @{ command = 'checkout'; description = 'Check out at your worksite' }
+        @{ command = 'gps'; description = 'Use phone GPS in the Mini App' }
+        @{ command = 'history'; description = 'View your attendance history' }
+        @{ command = 'cancel'; description = 'Cancel a location request' }
+        @{ command = 'logout'; description = 'Disconnect your HR account' }
+    )
+    $scope = @{ type = 'all_private_chats' }
+    $body = @{ commands = $commands; scope = $scope } | ConvertTo-Json -Depth 4 -Compress
+    $api = "https://api.telegram.org/bot$botToken"
+    try {
+        $result = Invoke-RestMethod -Method Post -Uri "$api/setMyCommands" -ContentType "application/json" -Body $body
+        if (!$result.ok) { throw "Command registration failed" }
+        $query = @{ scope = $scope } | ConvertTo-Json -Compress
+        $saved = Invoke-RestMethod -Method Post -Uri "$api/getMyCommands" -ContentType "application/json" -Body $query
+        if (!$saved.ok -or ($saved.result.command -join ',') -ne ($commands.command -join ',')) {
+            throw "Verification failed"
+        }
+        Write-Output "Private attendance commands verified."
+    } catch {
+        throw "Unable to configure private Telegram commands. Check bot settings privately."
+    }
+}
+
+if ($CommandsOnly) {
+    Set-PrivateAttendanceCommands
+    return
+}
+
 $webhookSecret = $env:APP_TELEGRAM_WEBHOOK_SECRET
 $baseUrl = ($env:APP_PUBLIC_BASE_URL -replace '/+$', '')
 
@@ -23,6 +63,12 @@ if (-not [Uri]::TryCreate($baseUrl, [UriKind]::Absolute, [ref]$origin) -or
 
 $webhookUrl = "$baseUrl/api/v1/telegram/webhook"
 $miniAppUrl = "$baseUrl/telegram"
+if ($env:APP_TELEGRAM_MINI_APP_URL) {
+    $miniAppUrl = $env:APP_TELEGRAM_MINI_APP_URL -replace '(?<!:)/{2,}', '/'
+    if ($miniAppUrl -notmatch '^https://[^/@?#\\\s]+/(telegram|mini-app)/?$') {
+        throw "APP_TELEGRAM_MINI_APP_URL must use an HTTPS frontend URL ending in /telegram or /mini-app."
+    }
+}
 
 $webhookBody = @{
     url                  = $webhookUrl
@@ -32,8 +78,6 @@ $webhookBody = @{
 } | ConvertTo-Json -Compress
 
 # Never expose Bot API request URIs or raw provider responses in setup output.
-$VerbosePreference = 'SilentlyContinue'
-$DebugPreference = 'SilentlyContinue'
 $operation = 'setWebhook'
 try {
     $webhookRes = Invoke-RestMethod -Method Post -Uri "https://api.telegram.org/bot$botToken/setWebhook" `
@@ -62,3 +106,4 @@ try {
 } catch {
     throw "Telegram setup failed at $operation. Check the test bot configuration privately."
 }
+Set-PrivateAttendanceCommands

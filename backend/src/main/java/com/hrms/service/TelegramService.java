@@ -189,7 +189,7 @@ public class TelegramService {
         return status;
     }
 
-    private void requireEmployee(User user) {
+    static void requireEmployee(User user) {
         if (!Boolean.TRUE.equals(user.getActive())
                 || !SiteAccess.onlyRole(user, com.hrms.entity.Role.RoleName.ROLE_EMPLOYEE))
             throw new AccessDeniedException("Active employee required");

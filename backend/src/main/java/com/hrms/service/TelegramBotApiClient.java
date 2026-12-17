@@ -35,25 +35,43 @@ public class TelegramBotApiClient {
         .connectTimeout(Duration.ofSeconds(5))
         .build();
 
-    public void sendPrivateReply(Long chatId, String text, boolean includeAttendanceButton) {
+    private static Map<String, String> button(String label) {
+        return Map.of("text", label);
+    }
+
+    Map<String, Object> keyboard(TelegramChatService.Keyboard type) {
+        String url = telegramProperties.getMiniAppUrl().trim().replaceAll("(?<!:)/{2,}", "/");
+        return switch (type) {
+            case MENU -> Map.of("resize_keyboard", true, "keyboard", List.of(
+                List.of(button("Check in"), button("Check out")),
+                List.of(button("History"), button("Phone GPS")), List.of(button("Log out"))));
+            case LOCATION -> Map.of("resize_keyboard", true, "one_time_keyboard", true, "keyboard", List.of(
+                List.of(Map.of("text", "Share location", "request_location", true)),
+                List.of(button("Phone GPS"), button("Cancel"))));
+            case PHONE -> Map.of("inline_keyboard", List.of(List.of(Map.of(
+                "text", "Open Attendance", "web_app", Map.of("url", url)))));
+            case LOGIN -> Map.of("inline_keyboard", List.of(List.of(Map.of(
+                "text", "Sign in to HR System", "url", URI.create(url).resolve("/").toString()))));
+            case REMOVE -> Map.of("remove_keyboard", true);
+        };
+    }
+
+    public void sendPrivateReply(Long chatId, TelegramChatService.Reply reply) {
         if (!telegramProperties.isReplyEnabled()
                 || chatId == null
                 || !StringUtils.hasText(telegramProperties.getBotToken())
-                || !StringUtils.hasText(text)) {
+                || reply == null) {
             return;
         }
 
         try {
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("chat_id", chatId);
-            payload.put("text", text);
-            if (includeAttendanceButton && StringUtils.hasText(telegramProperties.getMiniAppUrl())) {
-                payload.put("reply_markup", Map.of(
-                    "inline_keyboard", List.of(List.of(Map.of(
-                        "text", "Open Attendance",
-                        "web_app", Map.of("url", telegramProperties.getMiniAppUrl().trim())
-                    )))
-                ));
+            payload.put("text", reply.text());
+            boolean needsUrl = reply.keyboard() == TelegramChatService.Keyboard.LOGIN
+                || reply.keyboard() == TelegramChatService.Keyboard.PHONE;
+            if (!needsUrl || telegramProperties.getMiniAppUrl().startsWith("https://")) {
+                payload.put("reply_markup", keyboard(reply.keyboard()));
             }
 
             String json = objectMapper.writeValueAsString(payload);

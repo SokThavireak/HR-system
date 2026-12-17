@@ -35,6 +35,16 @@ public class TelegramAccountLink {
     @Builder.Default
     private Boolean active = true;
 
+    // Private chat state must survive cold starts and concurrent webhook deliveries.
+    private Long lastMessageId;
+    private Instant locationRequestedAt;
+    private String pendingAction;
+
+    public void clearLocationRequest() {
+        locationRequestedAt = null;
+        pendingAction = null;
+    }
+
     @PrePersist
     protected void onCreate() {
         if (linkedAt == null) {
