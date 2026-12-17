@@ -50,6 +50,7 @@ class F03DemoStartupTest {
 
         List<User> users = userRepo.findAll();
         assertThat(users).isNotEmpty();
+        assertThat(userRepo.existsByRoles_Name(Role.RoleName.ROLE_HR_VIEWER)).isFalse();
         assertThat(deptRepo.count()).isGreaterThan(0);
 
         List<User> matching = users.stream()

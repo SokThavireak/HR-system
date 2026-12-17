@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import LoginPage from './pages/LoginPage';
+import RolePreview from './pages/RolePreview';
 import AdminDashboard from './pages/AdminDashboard';
 import EmployeeDashboard from './pages/EmployeeDashboard';
 import RestrictedViewerPage from './pages/RestrictedViewerPage';
@@ -25,6 +26,7 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadingPage, setLoadingPage] = useState(false);
+  const [preview, setPreview] = useState(null);
 
   const handleLogout = useCallback(() => {
     clearSessionStorage();
@@ -87,8 +89,13 @@ export default function App() {
 
   if (loadingPage) return <LoadingPage />;
 
+  if (!user && preview) return (
+    <RolePreview key={preview} role={preview} onChange={setPreview} onExit={() => setPreview(null)} />
+  );
+
   if (!user) return (
     <LoginPage
+      onPreview={setPreview}
       onLogin={(data) => {
         const normalized = { ...data, roles: normalizeRoles(data?.roles) };
         setLoadingPage(true);

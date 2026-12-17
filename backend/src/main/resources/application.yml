@@ -54,5 +54,4 @@ app:
     enabled: ${APP_DEMO_SEED_ENABLED:false}
     reset-db: ${APP_DEMO_SEED_RESET_DB:false}
     admin-password: ${APP_DEMO_ADMIN_PASSWORD:}
-    viewer-password: ${APP_DEMO_VIEWER_PASSWORD:}
     employee-password: ${APP_DEMO_EMPLOYEE_PASSWORD:}

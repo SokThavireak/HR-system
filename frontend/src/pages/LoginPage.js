@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { authService } from "../services/authService";
+import { PreviewChoices } from "./RolePreview";
 import { Button, Input, Label, LoginLoader } from "../components/ui";
 import { ShaderAnimation } from "../components/ui/shader-animation";
 import { ScrollReveal, StaggerItem } from "../components/ui/staggered-reveal";
@@ -54,7 +55,7 @@ const FEATURES = [
   { icon: icons.heart, label: "Employee First" },
 ];
 
-export default function LoginPage({ onLogin }) {
+export default function LoginPage({ onLogin, onPreview }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -83,11 +84,6 @@ export default function LoginPage({ onLogin }) {
       setLoading(false);
     }
   };
-
-  // Wake up the backend on mount (Render cold-start optimization)
-  React.useEffect(() => {
-    authService.getCurrentUser().catch(() => {});
-  }, []);
 
   // Auto-cycle testimonials every 5 seconds
   React.useEffect(() => {
@@ -301,30 +297,9 @@ export default function LoginPage({ onLogin }) {
             </StaggerItem>
           </form>
 
-          {/* Footer */}
           <StaggerItem>
-            <p className="mt-8 text-center text-xs text-muted-foreground">
-              🔐 Your data is protected with enterprise-grade security
-            </p>
+            <PreviewChoices onSelect={onPreview} />
           </StaggerItem>
-
-          {/* Stats Row */}
-          <div className="mt-6 flex justify-center gap-6">
-            {[
-              { value: "500+", label: "Teams" },
-              { value: "50K+", label: "Users" },
-              { value: "99.9%", label: "Uptime" },
-            ].map((s) => (
-              <StaggerItem key={s.label}>
-                <div className="text-center">
-                  <p className="text-lg font-bold text-foreground">{s.value}</p>
-                  <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-                    {s.label}
-                  </p>
-                </div>
-              </StaggerItem>
-            ))}
-          </div>
         </ScrollReveal>
       </div>
     </div>

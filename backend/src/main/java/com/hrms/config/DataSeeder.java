@@ -57,9 +57,6 @@ public class DataSeeder implements CommandLineRunner {
     @Value("${app.demo-seed.admin-password:}")
     private String configuredAdminPassword;
 
-    @Value("${app.demo-seed.viewer-password:}")
-    private String configuredViewerPassword;
-
     @Value("${app.demo-seed.employee-password:}")
     private String configuredEmployeePassword;
 
@@ -76,7 +73,6 @@ public class DataSeeder implements CommandLineRunner {
 
         Role employeeRole = roleRepo.findByName(RoleName.ROLE_EMPLOYEE).orElseThrow();
         Role adminRole = roleRepo.findByName(RoleName.ROLE_HR_ADMIN).orElseThrow();
-        Role viewerRole = roleRepo.findByName(RoleName.ROLE_HR_VIEWER).orElseThrow();
 
         String maxExisting = userRepo.findMaxEmployeeId();
         long startCounter = (maxExisting != null && maxExisting.matches("\\d+")) ? Long.parseLong(maxExisting) : 0L;
@@ -105,30 +101,7 @@ public class DataSeeder implements CommandLineRunner {
             return userRepo.save(admin);
         });
 
-        // 2. Seed Demo Viewer (distinct password)
-        userRepo.findByEmail("viewer@hrms.local").orElseGet(() -> {
-            String rawPassword = resolvePassword(configuredViewerPassword);
-            User viewer = User.builder()
-                .employeeId(userRepo.existsByEmployeeId("999999") ? null : "999999")
-                .email("viewer@hrms.local")
-                .password(passwordEncoder.encode(rawPassword))
-                .firstName("Viewer")
-                .lastName("User")
-                .phone("+1-555-0101")
-                .department("Human Resources")
-                .position("HR Viewer")
-                .baseSalary(BigDecimal.valueOf(50000))
-                .hireDate(LocalDate.of(2023, 1, 1))
-                .active(true)
-                .ilLeaveEntitlement(18)
-                .sickLeaveEntitlement(7)
-                .specialLeaveEntitlement(0)
-                .roles(new HashSet<>(Set.of(viewerRole)))
-                .build();
-            return userRepo.save(viewer);
-        });
-
-        // 3. Seed Demo Employee (distinct password)
+        // Seed Demo Employee (distinct password)
         userRepo.findByEmail("employee@hrms.local").orElseGet(() -> {
             String rawPassword = resolvePassword(configuredEmployeePassword);
             User emp = User.builder()
