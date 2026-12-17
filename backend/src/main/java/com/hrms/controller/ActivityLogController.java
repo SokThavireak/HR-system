@@ -14,7 +14,7 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/v1/activity")
-@PreAuthorize("hasRole('HR_ADMIN')")
+@PreAuthorize("hasAnyRole('HR_ADMIN', 'SUPER_ADMIN')")
 public class ActivityLogController {
 
     @Autowired

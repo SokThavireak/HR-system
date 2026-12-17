@@ -20,6 +20,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class PayrollService {
 
+    private final SiteAccess access;
     private final PayrollRepository payrollRepo;
     private final UserRepository userRepo;
     private final AttendanceRepository attendanceRepo;
@@ -36,6 +37,7 @@ public class PayrollService {
                 throw new RuntimeException("User not found");
             }
         });
+        SiteAccess.requireEmployee(user, access.hrSite().getId());
         Long userId = user.getId();
         if (user.getBaseSalary() == null)
             throw new RuntimeException("Employee has no base salary set");
@@ -152,40 +154,43 @@ public class PayrollService {
     }
 
     public Page<Payroll> getAll(Pageable page) {
-        return payrollRepo.findAllByOrderByPayPeriodEndDesc(page);
+        return payrollRepo.atSite(access.hrSite().getId(), page);
     }
 
     public List<Payroll> getByUser(Long userId) {
+        access.employee(userId);
         return payrollRepo.findByUserIdOrderByPayPeriodEndDesc(userId);
     }
 
     @Transactional
     public Payroll processPayroll(Long id) {
-        Payroll p = payrollRepo.findByIdWithUser(id).orElseThrow(() -> new RuntimeException("Payroll not found"));
+        Payroll p = getById(id);
         p.setStatus(PayrollStatus.PROCESSED);
         return payrollRepo.save(p);
     }
 
     @Transactional
     public Payroll markPaid(Long id) {
-        Payroll p = payrollRepo.findByIdWithUser(id).orElseThrow(() -> new RuntimeException("Payroll not found"));
+        Payroll p = getById(id);
         p.setStatus(PayrollStatus.PAID);
         p.setPaymentDate(java.time.LocalDate.now());
         return payrollRepo.save(p);
     }
 
     public Payroll getById(Long id) {
-        return payrollRepo.findByIdWithUser(id).orElseThrow(() -> new RuntimeException("Payroll not found"));
+        Payroll p = payrollRepo.findByIdWithUser(id).orElseThrow(() -> new RuntimeException("Payroll not found"));
+        SiteAccess.requireEmployee(p.getUser(), access.hrSite().getId());
+        return p;
     }
 
     @Transactional
     public void delete(Long id) {
-        payrollRepo.deleteById(id);
+        payrollRepo.delete(getById(id));
     }
 
     @Transactional
     public void bulkProcess() {
-        payrollRepo.findAllByStatus(PayrollStatus.DRAFT).forEach(p -> {
+        payrollRepo.atSiteByStatus(access.hrSite().getId(), PayrollStatus.DRAFT).forEach(p -> {
             p.setStatus(PayrollStatus.PROCESSED);
             payrollRepo.save(p);
         });
@@ -193,7 +198,7 @@ public class PayrollService {
 
     @Transactional
     public void bulkPay() {
-        payrollRepo.findAllByStatus(PayrollStatus.PROCESSED).forEach(p -> {
+        payrollRepo.atSiteByStatus(access.hrSite().getId(), PayrollStatus.PROCESSED).forEach(p -> {
             p.setStatus(PayrollStatus.PAID);
             p.setPaymentDate(java.time.LocalDate.now());
             payrollRepo.save(p);
@@ -203,7 +208,7 @@ public class PayrollService {
     @Transactional
     public Payroll updatePayroll(Long id, BigDecimal taxDeduction, BigDecimal insuranceDeduction,
                                  BigDecimal otherDeductions, String notes) {
-        Payroll p = payrollRepo.findByIdWithUser(id).orElseThrow(() -> new RuntimeException("Payroll not found"));
+        Payroll p = getById(id);
         if (taxDeduction != null) p.setTaxDeduction(taxDeduction);
         if (insuranceDeduction != null) p.setInsuranceDeduction(insuranceDeduction);
         if (otherDeductions != null) p.setOtherDeductions(otherDeductions);
@@ -219,6 +224,6 @@ public class PayrollService {
     }
 
     public BigDecimal sumPaidNet() {
-        return payrollRepo.sumPaidNet();
+        return payrollRepo.sumPaidNet(access.hrSite().getId());
     }
 }

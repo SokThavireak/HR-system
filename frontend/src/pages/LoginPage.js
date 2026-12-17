@@ -305,7 +305,7 @@ export default function LoginPage({ onLogin, onPreview }) {
           </form>
 
           <StaggerItem>
-            <PreviewChoices onSelect={onPreview} onFill={demo => {
+            <PreviewChoices onFill={demo => {
               setEmail(demo.email);
               setPassword(demo.password);
               setShowPassword(false);

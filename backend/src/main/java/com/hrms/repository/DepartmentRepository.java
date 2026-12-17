@@ -8,6 +8,8 @@ import java.util.Optional;
 
 public interface DepartmentRepository extends JpaRepository<Department, Long> {
     Optional<Department> findByName(String name);
-    boolean existsByName(String name);
-    Page<Department> findByNameContainingIgnoreCase(String name, Pageable pageable);
+    boolean existsByWorksiteIdAndName(Long site, String name);
+    Optional<Department> findByIdAndWorksiteId(Long id, Long site);
+    java.util.List<Department> findByWorksiteId(Long site);
+    Page<Department> findByWorksiteIdAndNameContainingIgnoreCase(Long site, String name, Pageable pageable);
 }

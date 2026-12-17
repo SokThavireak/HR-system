@@ -13,6 +13,8 @@ import { authService } from './services/authService';
 
 const isTelegramMiniAppRoute = ['/telegram', '/mini-app'].includes(window.location.pathname.replace(/\/$/, ''));
 
+const viewerRoles = ['ROLE_SUPER_ADMIN_VIEWER', 'ROLE_HR_VIEWER'];
+
 const normalizeRoles = (roles) =>
   (roles || []).map((r) => (typeof r === 'object' ? r.name : r)).filter(Boolean);
 
@@ -60,7 +62,7 @@ export default function App() {
         .then((response) => {
           const u = { ...response.data, roles: normalizeRoles(response.data?.roles) };
           const isAdmin = u.roles.some(role => ['ROLE_HR_ADMIN', 'ROLE_SUPER_ADMIN'].includes(role));
-          const isViewer = !isAdmin && u.roles.includes('ROLE_HR_VIEWER');
+          const isViewer = !isAdmin && u.roles.some(role => viewerRoles.includes(role));
           localStorage.setItem('hrms_user', JSON.stringify(u));
           localStorage.setItem('hrms_role', isAdmin ? 'admin' : isViewer ? 'viewer' : 'employee');
           setUser(u);
@@ -95,7 +97,7 @@ export default function App() {
   );
 
   if (!user && preview) return (
-    <RolePreview key={preview} role={preview} onChange={setPreview} onExit={() => setPreview(null)} />
+    <RolePreview key={preview} role={preview} onExit={() => setPreview(null)} />
   );
 
   if (!user) return (
@@ -108,7 +110,7 @@ export default function App() {
           localStorage.setItem('hrms_user', JSON.stringify(normalized));
           localStorage.setItem('hrms_login_time', String(Date.now()));
           const isAdmin = normalized.roles.some(role => ['ROLE_HR_ADMIN', 'ROLE_SUPER_ADMIN'].includes(role));
-          const isViewer = !isAdmin && normalized.roles.includes('ROLE_HR_VIEWER');
+          const isViewer = !isAdmin && normalized.roles.some(role => viewerRoles.includes(role));
           localStorage.setItem('hrms_role', isAdmin ? 'admin' : isViewer ? 'viewer' : 'employee');
         } catch (e) {}
         setTimeout(() => {
@@ -122,8 +124,8 @@ export default function App() {
   const roles = normalizeRoles(user.roles);
   const isSuperAdmin = roles.includes('ROLE_SUPER_ADMIN');
   const isHrAdmin = !isSuperAdmin && roles.includes('ROLE_HR_ADMIN');
-  const isHrViewer = !isSuperAdmin && !isHrAdmin && roles.includes('ROLE_HR_VIEWER');
-  const isEmployee = !isSuperAdmin && !isHrAdmin && !isHrViewer && roles.includes('ROLE_EMPLOYEE');
+  const isViewer = !isSuperAdmin && !isHrAdmin && roles.some(role => viewerRoles.includes(role));
+  const isEmployee = !isSuperAdmin && !isHrAdmin && !isViewer && roles.includes('ROLE_EMPLOYEE');
   const sessionKey = `${user.id || user.email || 'user'}-${roles.join(',')}`;
 
   if (isSuperAdmin) {
@@ -142,9 +144,9 @@ export default function App() {
     );
   }
 
-  if (isHrViewer) {
+  if (isViewer) {
     return (
-      <ProtectedRoute user={user} allowedRoles={['ROLE_HR_VIEWER']} onLogout={handleLogout}>
+      <ProtectedRoute user={user} allowedRoles={viewerRoles} onLogout={handleLogout}>
         <RestrictedViewerPage key={sessionKey} user={user} onLogout={handleLogout} />
       </ProtectedRoute>
     );

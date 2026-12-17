@@ -4,7 +4,7 @@ import com.hrms.dto.DepartmentResponse;
 import com.hrms.entity.Department;
 import com.hrms.entity.User;
 import com.hrms.repository.DepartmentRepository;
-import com.hrms.repository.UserRepository;
+import com.hrms.service.SiteAccess;
 import com.hrms.service.ActivityLogService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -17,25 +17,23 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/v1/admin/departments")
-@PreAuthorize("hasRole('HR_ADMIN')")
+@PreAuthorize("hasAnyRole('HR_ADMIN', 'SUPER_ADMIN')")
 @RequiredArgsConstructor
 public class AdminDepartmentController {
 
     private final DepartmentRepository deptRepo;
-    private final UserRepository userRepo;
+    private final SiteAccess access;
     private final ActivityLogService activityLogService;
 
     @GetMapping
     public Page<DepartmentResponse> getAll(@RequestParam(required = false) String search, Pageable page) {
-        Page<Department> result = (search != null && !search.isBlank())
-            ? deptRepo.findByNameContainingIgnoreCase(search, page)
-            : deptRepo.findAll(page);
-        return result.map(DepartmentResponse::from);
+        return deptRepo.findByWorksiteIdAndNameContainingIgnoreCase(access.hrSite().getId(),
+            search == null ? "" : search.trim(), page).map(DepartmentResponse::from);
     }
 
     @GetMapping("/list")
     public List<DepartmentResponse> listAll() {
-        return deptRepo.findAll().stream()
+        return deptRepo.findByWorksiteId(access.hrSite().getId()).stream()
             .map(DepartmentResponse::from)
             .collect(Collectors.toList());
     }
@@ -43,19 +41,20 @@ public class AdminDepartmentController {
     @GetMapping("/{id}")
     public DepartmentResponse getById(@PathVariable Long id) {
         return DepartmentResponse.from(
-            deptRepo.findById(id).orElseThrow(() -> new RuntimeException("Department not found")));
+            deptRepo.findByIdAndWorksiteId(id, access.hrSite().getId()).orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Department unavailable")));
     }
 
     @PostMapping
     public DepartmentResponse create(@RequestBody DepartmentRequest req) {
-        if (deptRepo.existsByName(req.getName()))
+        Long site = access.hrSite().getId();
+        if (deptRepo.existsByWorksiteIdAndName(site, req.getName()))
             throw new RuntimeException("Department already exists");
-        Department dept = Department.builder()
+        Department dept = Department.builder().worksiteId(site)
             .name(req.getName())
             .description(req.getDescription())
             .build();
         if (req.getHeadUserId() != null) {
-            User head = userRepo.findById(req.getHeadUserId()).orElseThrow(() -> new RuntimeException("User not found"));
+            User head = access.employee(req.getHeadUserId());
             dept.setHead(head);
         }
         Department saved = deptRepo.save(dept);
@@ -65,11 +64,11 @@ public class AdminDepartmentController {
 
     @PutMapping("/{id}")
     public DepartmentResponse update(@PathVariable Long id, @RequestBody DepartmentRequest req) {
-        Department dept = deptRepo.findById(id).orElseThrow(() -> new RuntimeException("Department not found"));
+        Department dept = deptRepo.findByIdAndWorksiteId(id, access.hrSite().getId()).orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Department unavailable"));
         if (req.getName() != null) dept.setName(req.getName());
         if (req.getDescription() != null) dept.setDescription(req.getDescription());
         if (req.getHeadUserId() != null) {
-            User head = userRepo.findById(req.getHeadUserId()).orElseThrow(() -> new RuntimeException("User not found"));
+            User head = access.employee(req.getHeadUserId());
             dept.setHead(head);
         }
         Department saved = deptRepo.save(dept);
@@ -79,7 +78,7 @@ public class AdminDepartmentController {
 
     @DeleteMapping("/{id}")
     public void delete(@PathVariable Long id) {
-        Department dept = deptRepo.findById(id).orElseThrow(() -> new RuntimeException("Department not found"));
+        Department dept = deptRepo.findByIdAndWorksiteId(id, access.hrSite().getId()).orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Department unavailable"));
         deptRepo.deleteById(id);
         activityLogService.log("Department " + dept.getName() + " deleted", "DEPARTMENT");
     }

@@ -32,7 +32,8 @@ const button = name => [...host.querySelectorAll('button')].find(b => b.textCont
 const click = name => act(async () => { button(name).click(); });
 
 test.each([
-  ['Viewer', 'viewer@demo.example', 'ViewOnly!26', 'Read-only sample data'],
+  ['Super Admin Viewer', 'super.viewer@demo.example', 'ViewSuper!26', 'Super Admin Viewer'],
+  ['HR Admin Viewer', 'hr.viewer@demo.example', 'ViewHR!26', 'HR Admin Viewer'],
   ['Employee', 'employee@demo.example', 'TryStaff!26', 'Employee sandbox'],
 ])('public %s login fills both fields and never sends credentials to the API', async (label, email, password, text) => {
   await act(async () => { root.render(<App />); });
@@ -60,7 +61,10 @@ test('only two client previews, no real accounts, API authentication or edit act
   await act(async () => { root.render(<App />); });
   expect(button('Employee')).toBeUndefined();
   expect(button('Sign in')).toBeDefined();
-  await click('Super Admin');
+  expect(button('Super Admin')).toBeUndefined();
+  expect(button('HR Admin')).toBeUndefined();
+  await act(async () => { host.querySelector('[aria-label="Fill Super Admin Viewer login"]').click(); });
+  await click('Sign in');
   expect(host.textContent).toContain('Riverside Studio');
   await click('Assignments');
   expect(host.querySelectorAll('tbody tr')).toHaveLength(13);
@@ -72,12 +76,15 @@ test('only two client previews, no real accounts, API authentication or edit act
     search.dispatchEvent(new Event('input', { bubbles: true }));
   });
   expect(host.querySelectorAll('tbody tr')).toHaveLength(1);
-  const picker = host.querySelector('select');
-  expect(picker.options).toHaveLength(2);
-  await act(async () => {
-    picker.value = 'hr';
-    picker.dispatchEvent(new Event('change', { bubbles: true }));
-  });
+  expect(host.querySelector('select')).toBeNull();
+  await click('Payroll');
+  expect(host.querySelector('h1').textContent).toBe('Payroll');
+  await click('Back to sign in');
+  await act(async () => { host.querySelector('[aria-label="Fill HR Admin Viewer login"]').click(); });
+  await click('Sign in');
+  expect(button('Worksites')).toBeUndefined();
+  expect(button('HR accounts')).toBeUndefined();
+  expect(host.querySelector('select')).toBeNull();
   expect(host.textContent).toContain('Recent activity');
   for (const section of ['Employees', 'Departments', 'Attendance', 'Leave requests', 'Payroll', 'Performance']) {
     await click(section);
@@ -86,21 +93,20 @@ test('only two client previews, no real accounts, API authentication or edit act
     expect(host.querySelector('form, input:not([type=search])')).toBeNull();
     expect(host.textContent).not.toMatch(/Real admin|Real employee|Real super admin|Create|Delete|Edit|Reject request/);
   }
-  await click('Back to sign in');
-  await click('HR Admin');
   expect(host.textContent).toContain('Read-only sample data');
   expect(localStorage.length).toBe(0);
   expect(authService.login).not.toHaveBeenCalled();
   expect(authService.getCurrentUser).not.toHaveBeenCalled();
 });
 
-test.each([['ROLE_HR_VIEWER', 'Read-only sample data'], ['ROLE_EMPLOYEE', 'Real employee'],
+test.each([['ROLE_SUPER_ADMIN_VIEWER', 'Super Admin Viewer'], ['ROLE_HR_VIEWER', 'HR Admin Viewer'], ['ROLE_EMPLOYEE', 'Real employee'],
   ['ROLE_SUPER_ADMIN', 'Real super admin'], ['ROLE_HR_ADMIN', 'Real admin']])('signed-in route for %s', async (role, label) => {
   localStorage.setItem('hrms_token', 'test');
   authService.getCurrentUser.mockResolvedValueOnce({ data: { id: 1, roles: [role] } });
   await act(async () => { root.render(<App />); });
   expect(host.textContent).toContain(label);
-  if (role === 'ROLE_HR_VIEWER') {
+  if (role.endsWith('_VIEWER')) {
+    expect(host.querySelector('select')).toBeNull();
     await click('Sign out');
     expect(localStorage.getItem('hrms_token')).toBeNull();
     expect(button('Sign in')).toBeDefined();

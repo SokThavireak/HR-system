@@ -14,10 +14,11 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/admin")
-@PreAuthorize("hasRole('HR_ADMIN')")
+@PreAuthorize("hasAnyRole('HR_ADMIN', 'SUPER_ADMIN')")
 @RequiredArgsConstructor
 public class AdminDashboardController {
 
+    private final com.hrms.service.SiteAccess access;
     private final UserRepository userRepo;
     private final LeaveService leaveService;
     private final PayrollService payrollService;
@@ -25,14 +26,16 @@ public class AdminDashboardController {
 
     @GetMapping("/dashboard/stats")
     public Map<String, Object> getStats() {
-        long totalEmployees = userRepo.countByActiveTrue();
+        Long site = access.hrSite().getId();
+        var role = com.hrms.entity.Role.RoleName.ROLE_EMPLOYEE;
+        long totalEmployees = userRepo.countByWorksiteIdAndActiveTrueAndRoles_Name(site, role);
 
         // Calculate attendance rate from real data (current month)
         LocalDate now = LocalDate.now();
         LocalDate monthStart = now.withDayOfMonth(1);
         LocalDate monthEnd = now.withDayOfMonth(now.lengthOfMonth());
         long totalSlots = totalEmployees * 21; // approx work days
-        long presentDays = attendanceRepo.countByStatus(monthStart, monthEnd);
+        long presentDays = attendanceRepo.countByStatus(site, monthStart, monthEnd);
         double attendanceRate = totalSlots > 0
             ? BigDecimal.valueOf(presentDays * 100.0 / totalSlots).setScale(1, RoundingMode.HALF_UP).doubleValue()
             : 0.0;
@@ -42,7 +45,7 @@ public class AdminDashboardController {
             "attendanceRate", attendanceRate,
             "pendingLeaves", leaveService.countPending(),
             "totalPayroll", payrollService.sumPaidNet(),
-            "departmentBreakdown", userRepo.countByDepartment()
+            "departmentBreakdown", userRepo.countByDepartment(site, role)
         );
     }
 }

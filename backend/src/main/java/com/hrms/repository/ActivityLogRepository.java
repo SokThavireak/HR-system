@@ -10,6 +10,6 @@ import java.util.List;
 
 @Repository
 public interface ActivityLogRepository extends JpaRepository<ActivityLog, Long> {
-    List<ActivityLog> findTop10ByOrderByTimestampDesc();
-    Page<ActivityLog> findAllByOrderByTimestampDesc(Pageable pageable);
+    List<ActivityLog> findTop10ByWorksiteIdOrderByTimestampDesc(Long site);
+    Page<ActivityLog> findByWorksiteIdOrderByTimestampDesc(Long site, Pageable pageable);
 }

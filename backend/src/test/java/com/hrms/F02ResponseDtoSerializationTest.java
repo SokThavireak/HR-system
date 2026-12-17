@@ -128,7 +128,7 @@ class F02ResponseDtoSerializationTest {
             .feedback("Great work")
             .build());
 
-        deptRepo.save(Department.builder()
+        deptRepo.save(Department.builder().worksiteId(site.getId())
             .name("Engineering")
             .description("Core platform")
             .head(admin)

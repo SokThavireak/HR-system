@@ -9,14 +9,17 @@ import java.util.HashSet;
 import java.util.Set;
 
 @Entity
-@Table(name = "departments")
+@Table(name = "departments", uniqueConstraints = @UniqueConstraint(name = "uq_department_site_name", columnNames = {"worksite_id", "name"}))
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class Department {
 
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true)
+    @Column(name = "worksite_id")
+    private Long worksiteId;
+
+    @Column(nullable = false)
     private String name;
 
     @Column(length = 500)

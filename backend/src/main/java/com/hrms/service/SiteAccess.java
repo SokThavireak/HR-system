@@ -4,6 +4,8 @@ import com.hrms.entity.Role.RoleName;
 import com.hrms.entity.User;
 import com.hrms.entity.Worksite;
 import com.hrms.repository.UserRepository;
+import com.hrms.repository.WorksiteRepository;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -13,6 +15,8 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class SiteAccess {
     private final UserRepository users;
+    private final WorksiteRepository worksites;
+    private final HttpServletRequest request;
 
     public User actor() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
@@ -26,11 +30,30 @@ public class SiteAccess {
 
     public Worksite hrSite() {
         User actor = actor();
+        String selected = request.getHeader("X-Worksite-Id");
+        if (onlyRole(actor, RoleName.ROLE_SUPER_ADMIN)) {
+            try {
+                return worksites.findById(Long.valueOf(selected))
+                    .filter(site -> Boolean.TRUE.equals(site.getActive()))
+                    .orElseThrow(() -> new AccessDeniedException("Select an active worksite"));
+            } catch (NumberFormatException ex) {
+                throw new AccessDeniedException("Select an active worksite");
+            }
+        }
+        if (selected != null) throw new AccessDeniedException("Only Super Admin can select a worksite");
         Worksite site = actor.getWorksite();
         if (!onlyRole(actor, RoleName.ROLE_HR_ADMIN) || site == null || !Boolean.TRUE.equals(site.getActive())) {
             throw new AccessDeniedException("An active HR site assignment is required");
         }
         return site;
+    }
+
+    public Long logSiteId() {
+        User user = actor();
+        if (onlyRole(user, RoleName.ROLE_SUPER_ADMIN)) {
+            return request.getHeader("X-Worksite-Id") == null ? null : hrSite().getId();
+        }
+        return user.getWorksite() == null ? null : user.getWorksite().getId();
     }
 
     public User employee(Long id) {

@@ -70,10 +70,9 @@ function StatCard({ bg, value, label, iconName }) {
 }
 
 
-export default function AdminDashboard({ user, onLogout }) {
-  // Role guard — strictly require ROLE_HR_ADMIN
+export default function AdminDashboard({ user, onLogout, worksite = user?.worksite, onBack }) {
   const userRoles = (user?.roles || []).map((r) => (typeof r === "object" ? r.name : r));
-  if (!userRoles.includes("ROLE_HR_ADMIN")) {
+  if (!userRoles.includes("ROLE_HR_ADMIN") && !(userRoles.includes("ROLE_SUPER_ADMIN") && worksite?.id)) {
     if (typeof onLogout === "function") {
       onLogout();
     } else {
@@ -290,8 +289,12 @@ export default function AdminDashboard({ user, onLogout }) {
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground animate-header-title">
                 {SIDEBAR_ITEMS.find((s) => s.key === section)?.label || "Dashboard"}
               </h1>
-              <p className="text-xs sm:text-sm text-muted-foreground leading-none">Admin Portal</p>
+              <p className="text-xs sm:text-sm text-muted-foreground leading-none">{worksite?.name || "Admin Portal"}</p>
             </div>
+            {onBack && <button type="button" onClick={onBack}
+              className="rounded-xl border border-primary px-3 py-2 text-sm font-semibold text-primary">
+              Back to Super Admin
+            </button>}
           </div>
           <div className="flex items-center gap-3 animate-header-right">
             <time className="text-sm text-muted-foreground animate-header-time">

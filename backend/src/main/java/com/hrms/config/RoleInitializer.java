@@ -32,7 +32,8 @@ public class RoleInitializer implements CommandLineRunner {
         com.hrms.entity.User.initCounter(lastId);
         ensureRole(RoleName.ROLE_SUPER_ADMIN, "Super Administrator with worksite and HR provisioning access");
         ensureRole(RoleName.ROLE_EMPLOYEE, "Standard employee role");
-        ensureRole(RoleName.ROLE_HR_ADMIN, "HR Administrator with full access");
+        ensureRole(RoleName.ROLE_SUPER_ADMIN_VIEWER, "Super Admin Viewer with sample data only");
+        ensureRole(RoleName.ROLE_HR_ADMIN, "HR Administrator for an assigned worksite");
         ensureRole(RoleName.ROLE_HR_VIEWER, "HR Viewer with read-only access");
         log.info("[RoleInitializer] Required roles verified (count={})", roleRepo.count());
     }

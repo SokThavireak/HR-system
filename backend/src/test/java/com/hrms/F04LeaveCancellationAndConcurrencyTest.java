@@ -49,6 +49,7 @@ class F04LeaveCancellationAndConcurrencyTest {
     @Autowired private LeaveService leaveService;
     @Autowired private PasswordEncoder passwordEncoder;
 
+    @Autowired private com.hrms.repository.WorksiteRepository sites;
     private User alice;
     private User bob;
     private User hrAdmin;
@@ -64,11 +65,14 @@ class F04LeaveCancellationAndConcurrencyTest {
         leaveRepo.deleteAll();
         deptRepo.deleteAll();
         userRepo.deleteAll();
+        sites.deleteAll();
+        var site = sites.save(com.hrms.entity.Worksite.builder()
+            .name("Test site").latitude(1.0).longitude(2.0).build());
 
         Role empRole = roleRepo.findByName(Role.RoleName.ROLE_EMPLOYEE).orElseThrow();
         Role adminRole = roleRepo.findByName(Role.RoleName.ROLE_HR_ADMIN).orElseThrow();
 
-        alice = userRepo.save(User.builder()
+        alice = userRepo.save(User.builder().worksite(site)
             .employeeId("300001")
             .email("alice.fictional@example.test")
             .password(passwordEncoder.encode("Alice#2026!"))
@@ -81,7 +85,7 @@ class F04LeaveCancellationAndConcurrencyTest {
             .roles(new HashSet<>(Set.of(empRole)))
             .build());
 
-        bob = userRepo.save(User.builder()
+        bob = userRepo.save(User.builder().worksite(site)
             .employeeId("300002")
             .email("bob.fictional@example.test")
             .password(passwordEncoder.encode("Bob#2026!"))
@@ -94,7 +98,7 @@ class F04LeaveCancellationAndConcurrencyTest {
             .roles(new HashSet<>(Set.of(empRole)))
             .build());
 
-        hrAdmin = userRepo.save(User.builder()
+        hrAdmin = userRepo.save(User.builder().worksite(site)
             .employeeId("300003")
             .email("claire.hr@example.test")
             .password(passwordEncoder.encode("Claire#2026!"))

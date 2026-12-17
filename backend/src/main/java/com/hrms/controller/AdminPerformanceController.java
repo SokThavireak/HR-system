@@ -15,10 +15,11 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/v1/admin/performance")
-@PreAuthorize("hasRole('HR_ADMIN')")
+@PreAuthorize("hasAnyRole('HR_ADMIN', 'SUPER_ADMIN')")
 @RequiredArgsConstructor
 public class AdminPerformanceController {
 
+    private final com.hrms.service.SiteAccess access;
     private final PerformanceReviewRepository repo;
     private final UserRepository userRepo;
 
@@ -29,9 +30,9 @@ public class AdminPerformanceController {
             @RequestParam(required = false) String employeeId) {
         Page<PerformanceReview> result;
         if (employeeId != null && !employeeId.trim().isEmpty()) {
-            result = repo.findByEmployee_EmployeeIdOrderByCreatedAtDesc(employeeId, PageRequest.of(page, size));
+            result = repo.findByEmployee_WorksiteIdAndEmployee_EmployeeIdOrderByCreatedAtDesc(access.hrSite().getId(), employeeId, PageRequest.of(page, size));
         } else {
-            result = repo.findAllByOrderByCreatedAtDesc(PageRequest.of(page, size));
+            result = repo.findByEmployee_WorksiteIdOrderByCreatedAtDesc(access.hrSite().getId(), PageRequest.of(page, size));
         }
         return result.map(PerformanceReviewResponse::from);
     }
@@ -47,6 +48,7 @@ public class AdminPerformanceController {
                 throw new RuntimeException("Employee not found");
             }
         });
+        com.hrms.service.SiteAccess.requireEmployee(employee, access.hrSite().getId());
         int count = 0; double sum = 0;
         if (req.getQualityScore() != null) { sum += req.getQualityScore(); count++; }
         if (req.getProductivityScore() != null) { sum += req.getProductivityScore(); count++; }
@@ -68,11 +70,17 @@ public class AdminPerformanceController {
 
     @GetMapping("/{id}")
     public PerformanceReviewResponse getById(@PathVariable Long id) {
-        return PerformanceReviewResponse.from(repo.findById(id).orElseThrow());
+        return PerformanceReviewResponse.from(review(id));
+    }
+
+    private PerformanceReview review(Long id) {
+        PerformanceReview review = repo.findById(id).orElseThrow();
+        com.hrms.service.SiteAccess.requireEmployee(review.getEmployee(), access.hrSite().getId());
+        return review;
     }
 
     @DeleteMapping("/{id}")
-    public void delete(@PathVariable Long id) { repo.deleteById(id); }
+    public void delete(@PathVariable Long id) { repo.delete(review(id)); }
 
     @lombok.Data
     public static class PerformanceRequest {

@@ -18,7 +18,7 @@ import java.time.LocalDateTime;
 
 @RestController
 @RequestMapping("/api/v1/admin/attendance")
-@PreAuthorize("hasRole('HR_ADMIN')")
+@PreAuthorize("hasAnyRole('HR_ADMIN', 'SUPER_ADMIN')")
 @RequiredArgsConstructor
 public class AdminAttendanceController {
 

@@ -1,22 +1,22 @@
 import React, { useState } from 'react';
 import {
-  ArrowLeft, ArrowUpDown, ArrowUp, ArrowDown, Building2, BriefcaseBusiness, CalendarDays,
+  ArrowLeft, ArrowUpDown, ArrowUp, ArrowDown, Building2, CalendarDays,
   Clock, Eye, House, MapPin, Search, ShieldCheck, Users, Wallet, ChartColumn
 } from 'lucide-react';
 import { samples } from './previewData';
 import { clientDemos } from './clientDemo';
 
-const roles = [
-  { key: 'super', name: 'Super Admin', icon: ShieldCheck },
-  { key: 'hr', name: 'HR Admin', icon: BriefcaseBusiness },
-];
+const roles = {
+  ROLE_SUPER_ADMIN_VIEWER: { name: 'Super Admin Viewer', key: 'super' },
+  ROLE_HR_VIEWER: { name: 'HR Admin Viewer', key: 'hr' },
+};
 const sectionIcons = {
   Worksites: MapPin, 'HR accounts': ShieldCheck, Assignments: Users, Dashboard: House,
   Employees: Users, Departments: Building2, Attendance: Clock, 'Leave requests': CalendarDays,
   Payroll: Wallet, Performance: ChartColumn,
 };
 
-export function PreviewChoices({ onSelect, onFill }) {
+export function PreviewChoices({ onFill }) {
   return (
     <section aria-label="Client preview" className="mt-6 border-t border-[#ccbbaa] pt-5">
       <div className="flex items-center justify-between gap-2">
@@ -27,7 +27,7 @@ export function PreviewChoices({ onSelect, onFill }) {
         {clientDemos.map(demo => (
           <div key={demo.email} className="flex items-center justify-between gap-2 py-2.5 text-xs text-[#493224]">
             <div className="min-w-0 space-y-0.5">
-              <p className="font-bold">{demo.label} <span className="font-normal text-[#705442]">· {demo.destination === 'hr' ? 'Read only' : 'Interactive'}</span></p>
+              <p className="font-bold">{demo.label} <span className="font-normal text-[#705442]">· {demo.destination === 'employee-demo' ? 'Interactive' : 'Read only'}</span></p>
               <p className="break-all">Email <strong className="select-all font-medium">{demo.email}</strong></p>
               <p>Password <code className="select-all font-semibold">{demo.password}</code></p>
             </div>
@@ -37,15 +37,6 @@ export function PreviewChoices({ onSelect, onFill }) {
         ))}
       </div>
       <p className="mt-2 text-xs text-[#705442]">Choose Fill in, then Sign in. Demo changes reset on exit.</p>
-      <p className="mt-4 flex items-center gap-1.5 text-xs font-semibold text-[#705442]"><Eye size={15}/>Quick read-only previews</p>
-      <div className="mt-3 grid grid-cols-2 gap-2.5">
-        {roles.map(({ key, name, icon: Icon }) => (
-          <button key={key} type="button" onClick={() => onSelect(key)}
-            className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[#ccbbaa] bg-[#fffbf7] px-1 py-3 text-xs font-semibold text-[#841b1b] transition-colors hover:border-[#9a0002] hover:bg-white focus-visible:ring-2 focus-visible:ring-primary sm:text-sm">
-            <Icon size={18} aria-hidden="true"/>{name}
-          </button>
-        ))}
-      </div>
     </section>
   );
 }
@@ -119,11 +110,13 @@ export function RecordTable({ section }) {
 }
 
 // Preview navigation is local. No credentials, real users or authenticated dashboard services.
-export default function RolePreview({ role, onChange, onExit, exitLabel = 'Back to sign in' }) {
+export default function RolePreview({ role, onExit, exitLabel = 'Back to sign in' }) {
   const [index, setIndex] = useState(0);
-  const model = samples[role];
-  const current = roles.find(option => option.key === role);
+  const current = roles[role];
   if (!current) return null;
+  const model = samples[current.key];
+  const sections = current.key === 'super' ? [...model.sections, ...samples.hr.sections] : model.sections;
+  const scope = index < model.sections.length ? model.scope : samples.hr.scope;
   return (
     <div className="min-h-screen bg-[#efe6dd] text-[#3d2b1f]">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#ddcec0] bg-[#fffbf7] px-4 py-3 md:px-8">
@@ -135,12 +128,9 @@ export default function RolePreview({ role, onChange, onExit, exitLabel = 'Back 
       <div className="mx-auto flex max-w-[1440px] flex-col gap-5 p-4 md:flex-row md:p-7">
         <aside className="shrink-0 rounded-2xl bg-[#8b080b] p-4 text-white md:w-56 md:self-start">
           <div className="mb-4 flex items-center gap-2 px-1 text-xl font-bold"><House size={21}/>HRMS</div>
-          <select aria-label="Preview role" value={role} onChange={e => onChange(e.target.value)}
-            className="w-full rounded-xl bg-white px-3 py-2.5 text-sm font-semibold text-[#730b0d]">
-            {roles.map(item => <option value={item.key} key={item.key}>{item.name}</option>)}
-          </select>
+          <p className="flex items-center gap-2 px-1 text-sm font-semibold"><ShieldCheck size={16}/>{current.name}</p>
           <nav aria-label="Preview sections" className="mt-4 flex gap-1 overflow-x-auto md:flex-col">
-            {model.sections.map(([name], i) => {
+            {sections.map(([name], i) => {
               const Icon = sectionIcons[name];
               return <button key={name} onClick={() => setIndex(i)} aria-current={index === i ? 'page' : undefined}
                 className={'flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-xl px-3 py-3 text-sm font-medium ' +
@@ -153,8 +143,8 @@ export default function RolePreview({ role, onChange, onExit, exitLabel = 'Back 
         <main className="min-w-0 flex-1 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-primary">{current.name} · {model.scope}</p>
-              <h1 className="mt-1 text-2xl font-bold tracking-tight md:text-3xl">{model.sections[index][0]}</h1>
+              <p className="text-xs font-semibold uppercase tracking-wider text-primary">{current.name} · {scope}</p>
+              <h1 className="mt-1 text-2xl font-bold tracking-tight md:text-3xl">{sections[index][0]}</h1>
             </div>
             <div className="text-sm font-medium">{model.user}<p className="text-xs text-[#735844]">17 Dec 2026</p></div>
           </div>
@@ -162,12 +152,12 @@ export default function RolePreview({ role, onChange, onExit, exitLabel = 'Back 
             {model.stats.map(([label, value], i) => (
               <div key={label} className="rounded-2xl border border-[#e3d5c9] bg-[#fffbf7] p-3 sm:p-5">
                 <dt className="flex items-center justify-between gap-1 text-xs font-medium text-[#705442] sm:text-sm">{label}
-                  <StatIcon role={role} index={i}/></dt>
+                  <StatIcon role={current.key} index={i}/></dt>
                 <dd className="mt-2 text-xl font-bold tracking-tight text-primary sm:text-3xl">{value}</dd>
               </div>
             ))}
           </dl>
-          <RecordTable key={index} section={model.sections[index]} />
+          <RecordTable key={index} section={sections[index]} />
         </main>
       </div>
     </div>

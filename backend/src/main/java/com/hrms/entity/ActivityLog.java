@@ -15,6 +15,8 @@ public class ActivityLog {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @lombok.Setter
+    private Long worksiteId;
     private String message;
     private String type;
     private LocalDateTime timestamp;

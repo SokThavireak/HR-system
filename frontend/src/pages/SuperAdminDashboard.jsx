@@ -2,9 +2,24 @@ import CorrectionPanel from "./CorrectionPanel";
 import WorksiteMapPicker from "../components/WorksiteMapPicker";
 import React, { useEffect, useState, useCallback } from 'react';
 import { superAdminService } from '../services/superAdminService';
+import api from '../services/api';
+import AdminDashboard from './AdminDashboard';
 
 export default function SuperAdminDashboard({ user, onLogout }) {
   const [worksites, setWorksites] = useState([]);
+  const [selectedSite, setSelectedSite] = useState(null);
+  const [siteId, setSiteId] = useState('');
+
+  React.useLayoutEffect(() => {
+    if (!selectedSite) return;
+    const interceptor = api.interceptors.request.use(config => {
+      if (/^\/(admin|activity)\//.test(config.url)) {
+        config.headers['X-Worksite-Id'] = String(selectedSite.id);
+      }
+      return config;
+    });
+    return () => api.interceptors.request.eject(interceptor);
+  }, [selectedSite]);
   const [unassigned, setUnassigned] = useState([]);
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -82,6 +97,13 @@ export default function SuperAdminDashboard({ user, onLogout }) {
     }
   };
 
+  if (selectedSite) {
+    return <AdminDashboard key={selectedSite.id} user={user} onLogout={onLogout}
+      worksite={selectedSite} onBack={() => { setSelectedSite(null); loadData(); }} />;
+  }
+
+  const activeSites = worksites.filter(site => site.active);
+  const target = activeSites.find(site => String(site.id) === siteId) || activeSites[0];
   return (
     <div className="min-h-screen p-6" style={{ background: '#efe6dd', color: '#3d2b1f' }}>
       <div className="mx-auto max-w-5xl space-y-6">
@@ -116,6 +138,22 @@ export default function SuperAdminDashboard({ user, onLogout }) {
           </div>
         )}
 
+        <section className="flex flex-wrap items-center gap-4 rounded-2xl bg-[#fffbf7] p-6 shadow-md">
+          <div className="mr-auto">
+            <h2 className="text-lg font-bold">HR management</h2>
+            <p className="text-sm text-[#705442]">{target
+              ? 'Manage employees, attendance, leave, payroll and reviews.'
+              : 'Create or enable a worksite to open its HR dashboard.'}</p>
+          </div>
+          {target && <>
+            <select aria-label="HR worksite" value={target.id} onChange={e => setSiteId(e.target.value)}
+              className="max-w-full rounded-xl border border-[#d9cabc] bg-white px-3 py-2.5 text-sm">
+              {activeSites.map(site => <option key={site.id} value={site.id}>{site.name}</option>)}
+            </select>
+            <button type="button" onClick={() => setSelectedSite(target)}
+              className="rounded-xl bg-[#9a0002] px-5 py-2.5 text-sm font-semibold text-white">Open HR dashboard</button>
+          </>}
+        </section>
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <div className="rounded-2xl p-6 shadow-md" style={{ background: '#fffbf7' }}>
             <h2 className="mb-4 text-lg font-bold">{siteForm.id ? 'Edit Worksite' : 'Create Worksite'}</h2>

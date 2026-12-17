@@ -24,6 +24,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class LeaveService {
 
+    private final SiteAccess access;
     private final LeaveRequestRepository leaveRepo;
     private final UserRepository userRepo;
 
@@ -54,7 +55,9 @@ public class LeaveService {
     }
 
     public LeaveRequest getById(Long id) {
-        return leaveRepo.findById(id).orElseThrow(() -> new RuntimeException("Leave not found"));
+        LeaveRequest leave = leaveRepo.findById(id).orElseThrow(() -> new RuntimeException("Leave not found"));
+        SiteAccess.requireEmployee(leave.getUser(), access.hrSite().getId());
+        return leave;
     }
 
     public List<LeaveRequest> getMyLeaves(Long userId) {
@@ -62,11 +65,11 @@ public class LeaveService {
     }
 
     public Page<LeaveRequest> getPending(Pageable page) {
-        return leaveRepo.findByStatusOrderByCreatedAtDesc(LeaveStatus.PENDING, page);
+        return leaveRepo.findByUser_WorksiteIdAndStatusOrderByCreatedAtDesc(access.hrSite().getId(), LeaveStatus.PENDING, page);
     }
 
     public Page<LeaveRequest> getByStatus(LeaveStatus status, Pageable page) {
-        return leaveRepo.findByStatusOrderByCreatedAtDesc(status, page);
+        return leaveRepo.findByUser_WorksiteIdAndStatusOrderByCreatedAtDesc(access.hrSite().getId(), status, page);
     }
 
     @Transactional
@@ -159,7 +162,7 @@ public class LeaveService {
         return leaveRepo.save(leave);
     }
 
-    public long countPending() { return leaveRepo.countByStatus(LeaveStatus.PENDING); }
+    public long countPending() { return leaveRepo.countByUser_WorksiteIdAndStatus(access.hrSite().getId(), LeaveStatus.PENDING); }
     public long countPendingByUser(Long userId) { return leaveRepo.countByUserIdAndStatus(userId, LeaveStatus.PENDING); }
 
     public Map<String, Object> getLeaveBalance(Long userId) {

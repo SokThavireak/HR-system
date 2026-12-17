@@ -1,11 +1,12 @@
 // Public examples for the login page. These are never sent to the HR API.
 export const clientDemos = [
-  { label: 'Viewer', email: 'viewer@demo.example', password: 'ViewOnly!26', destination: 'hr' },
+  { label: 'Super Admin Viewer', email: 'super.viewer@demo.example', password: 'ViewSuper!26', destination: 'ROLE_SUPER_ADMIN_VIEWER' },
+  { label: 'HR Admin Viewer', email: 'hr.viewer@demo.example', password: 'ViewHR!26', destination: 'ROLE_HR_VIEWER' },
   { label: 'Employee', email: 'employee@demo.example', password: 'TryStaff!26', destination: 'employee-demo' },
 ];
 
 export const exampleEmployee = {
-  id: 'sample', employeeId: '000107', email: clientDemos[1].email, roles: ['ROLE_EMPLOYEE'],
+  id: 'sample', employeeId: '000107', email: clientDemos.find(demo => demo.destination === 'employee-demo').email, roles: ['ROLE_EMPLOYEE'],
   firstName: 'Sophea', lastName: 'Lim', department: 'Design', position: 'Product Designer',
   hireDate: '2023-06-12', worksite: { name: 'Riverside Studio' }, baseSalary: 1800,
   workStartTime: '09:00', workHoursPerDay: 8, workingDaysPerMonth: 22,

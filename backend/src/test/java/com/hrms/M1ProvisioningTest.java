@@ -238,6 +238,80 @@ class M1ProvisioningTest {
     }
 
     @Test
+    void superAdminSelectsSiteAndHrCannotReadOrModifyAnotherCompany() throws Exception {
+        var a = worksiteRepo.save(com.hrms.entity.Worksite.builder().name("East").latitude(1.0).longitude(2.0).build());
+        var b = worksiteRepo.save(com.hrms.entity.Worksite.builder().name("West").latitude(2.0).longitude(3.0).build());
+        String root = "Bearer " + superAdminToken;
+        String header = "X-Worksite-Id";
+        String admin = "/api/v1/admin/";
+        mockMvc.perform(post("/api/v1/super-admin/hr-admins").header("Authorization", root)
+                .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(Map.of(
+                    "firstName", "East", "lastName", "Manager", "email", "east@example.test",
+                    "password", "East#2026!", "worksiteId", a.getId()))))
+            .andExpect(status().isOk());
+        String hr = "Bearer " + login("east@example.test", "East#2026!");
+        mockMvc.perform(get(admin + "users").header("Authorization", root)).andExpect(status().isForbidden());
+        mockMvc.perform(get(admin + "users").header("Authorization", hr).header(header, b.getId()))
+            .andExpect(status().isForbidden());
+        mockMvc.perform(post(admin + "users").header("Authorization", root).header(header, b.getId())
+                .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(Map.of(
+                    "firstName", "West", "lastName", "Employee", "email", "west@example.test",
+                    "password", "West#2026!"))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.worksite.id").value(b.getId()));
+        var west = userRepo.findByEmail("west@example.test").orElseThrow();
+        var day = java.time.LocalDate.now();
+        var zero = java.math.BigDecimal.ZERO;
+        var pay = payrollRepo.save(com.hrms.entity.Payroll.builder().user(west).payPeriodStart(day).payPeriodEnd(day)
+            .baseSalary(zero).grossSalary(zero).netSalary(zero).totalDeductions(zero).build());
+        var leave = leaveRepo.save(com.hrms.entity.LeaveRequest.builder().user(west).startDate(day).endDate(day)
+            .totalDays(1).leaveType(com.hrms.entity.LeaveRequest.LeaveType.IL).build());
+        var review = reviewRepo.save(com.hrms.entity.PerformanceReview.builder().employee(west)
+            .reviewer(userRepo.findByEmail("super.fictional@example.test").orElseThrow())
+            .reviewPeriodStart(day).reviewPeriodEnd(day).build());
+        for (String path : java.util.List.of("users", "leaves", "payroll", "performance")) {
+            mockMvc.perform(get(admin + path).header("Authorization", root).header(header, b.getId()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+            mockMvc.perform(get(admin + path).header("Authorization", hr))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        }
+        mockMvc.perform(get(admin + "dashboard/stats").header("Authorization", hr))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalEmployees").value(0))
+            .andExpect(jsonPath("$.pendingLeaves").value(0));
+        for (var action : java.util.List.of(delete(admin + "users/" + west.getId()),
+                delete(admin + "performance/" + review.getId()), put(admin + "leaves/" + leave.getId() + "/approve"),
+                get(admin + "leaves/balance/" + west.getId()), put(admin + "payroll/" + pay.getId() + "/pay"))) {
+            mockMvc.perform(action.header("Authorization", hr)).andExpect(status().isForbidden());
+        }
+        mockMvc.perform(post(admin + "payroll/bulk-process").header("Authorization", hr)).andExpect(status().isOk());
+        assertThat(payrollRepo.findById(pay.getId()).orElseThrow().getStatus()).isEqualTo(com.hrms.entity.Payroll.PayrollStatus.DRAFT);
+        String dept = "{\"name\":\"Engineering\"}";
+        mockMvc.perform(post(admin + "departments").header("Authorization", root).header(header, b.getId())
+                .contentType(MediaType.APPLICATION_JSON).content(dept)).andExpect(status().isOk());
+        mockMvc.perform(get(admin + "departments/list").header("Authorization", hr))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(post(admin + "departments").header("Authorization", hr)
+                .contentType(MediaType.APPLICATION_JSON).content(dept)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/activity/recent").header("Authorization", hr))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[*].message",
+                org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem(org.hamcrest.Matchers.containsString("West")))));
+    }
+
+    @Test
+    void viewerRolesHaveNoAccessToLiveManagement() throws Exception {
+        for (var name : Set.of(Role.RoleName.ROLE_SUPER_ADMIN_VIEWER, Role.RoleName.ROLE_HR_VIEWER)) {
+            String email = name.name().toLowerCase() + "@example.test";
+            userRepo.save(User.builder().email(email).firstName("Demo").lastName("Viewer").active(true)
+                .password(passwordEncoder.encode("Demo#2026!"))
+                .roles(new HashSet<>(Set.of(roleRepo.findByName(name).orElseThrow()))).build());
+            String token = "Bearer " + login(email, "Demo#2026!");
+            for (String path : java.util.List.of("super-admin/hr-admins", "admin/users", "admin/payroll", "activity/recent")) {
+                mockMvc.perform(get("/api/v1/" + path).header("Authorization", token)).andExpect(status().isForbidden());
+                mockMvc.perform(post("/api/v1/" + path).header("Authorization", token)).andExpect(status().isForbidden());
+            }
+        }
+    }
+
+    @Test
     void unassignedEmployeeReceivesClearMessageAndSuperAdminCanAssignWorksite() throws Exception {
         // Unassigned employee sees clear notice on /auth/me
         mockMvc.perform(get("/api/v1/auth/me")

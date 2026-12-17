@@ -22,7 +22,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByEmail(String email);
     boolean existsByEmail(String email);
-    long countByActiveTrue();
+    long countByWorksiteIdAndActiveTrueAndRoles_Name(Long site, com.hrms.entity.Role.RoleName role);
     Page<User> findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCaseOrEmailContainingIgnoreCase(
         String first, String last, String email, Pageable pageable);
 
@@ -41,8 +41,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByEmployeeId(String employeeId);
 
-    @Query("SELECT u.department as department, COUNT(u) as count FROM User u WHERE u.active = true AND u.department IS NOT NULL GROUP BY u.department ORDER BY count DESC")
-    List<DeptCount> countByDepartment();
+    @Query("SELECT u.department as department, COUNT(u) as count FROM User u join u.roles r WHERE u.worksite.id = :site AND r.name = :role AND u.active = true AND u.department IS NOT NULL GROUP BY u.department ORDER BY count DESC")
+    List<DeptCount> countByDepartment(@Param("site") Long site, @Param("role") com.hrms.entity.Role.RoleName role);
 
     interface DeptCount {
         String getDepartment();

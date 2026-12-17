@@ -15,8 +15,8 @@ import java.util.Optional;
 
 public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long> {
     List<LeaveRequest> findByUserIdOrderByCreatedAtDesc(Long userId);
-    Page<LeaveRequest> findByStatusOrderByCreatedAtDesc(LeaveRequest.LeaveStatus status, Pageable pageable);
-    long countByStatus(LeaveRequest.LeaveStatus status);
+    Page<LeaveRequest> findByUser_WorksiteIdAndStatusOrderByCreatedAtDesc(Long site, LeaveRequest.LeaveStatus status, Pageable pageable);
+    long countByUser_WorksiteIdAndStatus(Long site, LeaveRequest.LeaveStatus status);
     long countByUserIdAndStatus(Long userId, LeaveRequest.LeaveStatus status);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

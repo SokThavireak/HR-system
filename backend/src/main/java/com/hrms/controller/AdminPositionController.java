@@ -18,40 +18,35 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/v1/admin/positions")
-@PreAuthorize("hasRole('HR_ADMIN')")
+@PreAuthorize("hasAnyRole('HR_ADMIN', 'SUPER_ADMIN')")
 @RequiredArgsConstructor
 public class AdminPositionController {
 
+    private final com.hrms.service.SiteAccess access;
     private final PositionRepository posRepo;
     private final DepartmentRepository deptRepo;
     private final ActivityLogService activityLogService;
 
     @GetMapping
     public Page<PositionResponse> getAll(@RequestParam(required = false) Long departmentId, Pageable page) {
-        Page<Position> result = (departmentId != null)
-            ? posRepo.findByDepartmentId(departmentId, page)
-            : posRepo.findAll(page);
-        return result.map(PositionResponse::from);
+        return posRepo.atSite(access.hrSite().getId(), departmentId, page).map(PositionResponse::from);
     }
 
     @GetMapping("/list")
     public List<PositionResponse> listAll(@RequestParam(required = false) Long departmentId) {
-        List<Position> result = (departmentId != null)
-            ? posRepo.findByDepartmentId(departmentId)
-            : posRepo.findAll();
-        return result.stream().map(PositionResponse::from).collect(Collectors.toList());
+        return posRepo.atSite(access.hrSite().getId(), departmentId, Pageable.unpaged()).stream().map(PositionResponse::from).collect(Collectors.toList());
     }
 
     @GetMapping("/{id}")
     public PositionResponse getById(@PathVariable Long id) {
         return PositionResponse.from(
-            posRepo.findById(id).orElseThrow(() -> new RuntimeException("Position not found")));
+            posRepo.findByIdAndDepartment_WorksiteId(id, access.hrSite().getId()).orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Position unavailable")));
     }
 
     @PostMapping
     public PositionResponse create(@RequestBody PositionRequest req) {
-        Department dept = deptRepo.findById(req.getDepartmentId())
-            .orElseThrow(() -> new RuntimeException("Department not found"));
+        Department dept = deptRepo.findByIdAndWorksiteId(req.getDepartmentId(), access.hrSite().getId())
+            .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Department unavailable"));
         if (posRepo.existsByTitleAndDepartmentId(req.getTitle(), req.getDepartmentId()))
             throw new RuntimeException("Position already exists in this department");
         Position pos = Position.builder()
@@ -68,12 +63,12 @@ public class AdminPositionController {
 
     @PutMapping("/{id}")
     public PositionResponse update(@PathVariable Long id, @RequestBody PositionRequest req) {
-        Position pos = posRepo.findById(id).orElseThrow(() -> new RuntimeException("Position not found"));
+        Position pos = posRepo.findByIdAndDepartment_WorksiteId(id, access.hrSite().getId()).orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Position unavailable"));
         if (req.getTitle() != null) pos.setTitle(req.getTitle());
         if (req.getDescription() != null) pos.setDescription(req.getDescription());
         if (req.getDepartmentId() != null) {
-            Department dept = deptRepo.findById(req.getDepartmentId())
-                .orElseThrow(() -> new RuntimeException("Department not found"));
+            Department dept = deptRepo.findByIdAndWorksiteId(req.getDepartmentId(), access.hrSite().getId())
+                .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Department unavailable"));
             pos.setDepartment(dept);
         }
         if (req.getMinSalary() != null) pos.setMinSalary(new BigDecimal(req.getMinSalary()));
@@ -85,7 +80,7 @@ public class AdminPositionController {
 
     @DeleteMapping("/{id}")
     public void delete(@PathVariable Long id) {
-        Position pos = posRepo.findById(id).orElseThrow(() -> new RuntimeException("Position not found"));
+        Position pos = posRepo.findByIdAndDepartment_WorksiteId(id, access.hrSite().getId()).orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Position unavailable"));
         posRepo.deleteById(id);
         activityLogService.log("Position " + pos.getTitle() + " deleted", "POSITION");
     }

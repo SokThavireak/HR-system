@@ -60,7 +60,9 @@ public class DepartmentResponse {
             .id(d.getId())
             .name(d.getName())
             .description(d.getDescription())
-            .head(UserSummaryResponse.from(d.getHead()))
+            .head(d.getHead() != null && d.getHead().getWorksite() != null
+                && d.getHead().getWorksite().getId().equals(d.getWorksiteId())
+                ? UserSummaryResponse.from(d.getHead()) : null)
             .positions(d.getPositions() == null ? List.of() : d.getPositions().stream()
                 .map(PositionSummary::from)
                 .collect(Collectors.toList()))
