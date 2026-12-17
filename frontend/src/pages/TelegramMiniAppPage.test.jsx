@@ -5,18 +5,23 @@ import api from '../services/api';
 
 jest.mock('../services/api', () => ({ post: jest.fn(), get: jest.fn() }));
 
-test('sign-in stays inside the Mini App and opens attendance without a second proof exchange', async () => {
+test('retry a failed session, sign in and open attendance without reusing a successful proof', async () => {
   global.IS_REACT_ACT_ENVIRONMENT = true;
   window.Telegram = { WebApp: { initData: 'signed-proof', ready: jest.fn() } };
   const host = document.createElement('div');
   document.body.appendChild(host);
   const root = createRoot(host);
   try {
-    api.post.mockResolvedValueOnce({ data: { loginRequired: true, account: '@employee' } })
+    api.post.mockRejectedValueOnce({ status: 500, message: 'Internal server error' })
+      .mockResolvedValueOnce({ data: { loginRequired: true, account: '@employee' } })
       .mockRejectedValueOnce({ data: { error: 'Invalid credentials' } })
       .mockResolvedValueOnce({ data: { session: 'attendance-session' } });
     api.get.mockResolvedValueOnce({ data: { employee: { firstName: 'Test' }, worksiteAssigned: true } });
     await act(async () => { root.render(<TelegramMiniAppPage />); });
+    expect(host.textContent).not.toContain('Check In');
+    expect(host.textContent).not.toContain('Retry Location');
+    expect(host.querySelector('button').textContent).toBe('Retry sign-in');
+    await act(async () => { host.querySelector('button').click(); });
     expect(host.textContent).toContain('@employee');
     const username = host.querySelector('[name=username]');
     const password = host.querySelector('[name=password]');
@@ -29,7 +34,7 @@ test('sign-in stays inside the Mini App and opens attendance without a second pr
     expect(password.value).toBe('');
     password.value = ' pasted test value ';
     await act(async () => { submit(); });
-    expect(api.post).toHaveBeenCalledTimes(3);
+    expect(api.post).toHaveBeenCalledTimes(4);
     expect(api.post).toHaveBeenLastCalledWith('/telegram/mini-app/login',
       { username: '012345', password: ' pasted test value ' },
       { headers: { 'X-Telegram-Init-Data': 'signed-proof' } });

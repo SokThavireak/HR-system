@@ -123,7 +123,10 @@ export default function TelegramMiniAppPage() {
       const { data } = await api.get('/telegram/mini-app/status', { headers });
       setStatusData(data);
     } catch (err) {
-      setError(err.message || 'Unable to verify Telegram session. Open this page from the HR_System Telegram bot.');
+      setStatusData(null);
+      setError(err.status >= 500
+        ? 'HR System is temporarily unavailable. Please try again.'
+        : err.message || 'Unable to verify this Telegram session.');
     } finally {
       setLoading(false);
     }
@@ -155,6 +158,7 @@ export default function TelegramMiniAppPage() {
     } catch (err) {
       if (err?.status === 401 || err?.status === 403) {
         exchange = null;
+        setStatusData(null);
       }
       setError(err.message || 'Attendance action failed. Please retry.');
     } finally {
@@ -176,6 +180,23 @@ export default function TelegramMiniAppPage() {
       setAccount('');
       loadStatus();
     }} />;
+  }
+
+  if (!statusData) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#efe6dd] p-4 text-[#3d2b1f]">
+        <section className="w-full max-w-sm space-y-4 rounded-2xl bg-[#fffbf7] p-5 shadow-md">
+          <h1 className="text-xl font-bold">Telegram sign-in</h1>
+          <p role="alert" className="text-sm text-[#9a0002]">{error}</p>
+          {message && <p role="status" className="text-sm">{message}</p>}
+          <button type="button" onClick={loadStatus}
+            className="w-full rounded-xl bg-[#9a0002] py-3 font-semibold text-white">
+            Retry sign-in
+          </button>
+          <p className="text-sm">If this continues, close this window and send <strong>/login</strong> in the bot chat.</p>
+        </section>
+      </main>
+    );
   }
 
   const today = statusData?.today;
