@@ -10,7 +10,7 @@ jest.mock('../components/ui/staggered-reveal', () => ({
 }));
 jest.mock('../pages/AdminDashboard', () => () => 'Real admin');
 jest.mock('../pages/SuperAdminDashboard', () => () => 'Real super admin');
-jest.mock('../pages/EmployeeDashboard', () => () => 'Real employee');
+jest.mock('../pages/EmployeeDashboard', () => ({ demo }) => demo ? 'Employee sandbox' : 'Real employee');
 
 let host, root;
 beforeEach(() => {
@@ -30,6 +30,31 @@ afterEach(async () => {
 
 const button = name => [...host.querySelectorAll('button')].find(b => b.textContent.trim() === name);
 const click = name => act(async () => { button(name).click(); });
+
+test.each([
+  ['Viewer', 'viewer@demo.example', 'ViewOnly!26', 'Read-only sample data'],
+  ['Employee', 'employee@demo.example', 'TryStaff!26', 'Employee sandbox'],
+])('public %s login fills both fields and never sends credentials to the API', async (label, email, password, text) => {
+  await act(async () => { root.render(<App />); });
+  expect(host.textContent).toContain(email);
+  expect(host.textContent).toContain(password);
+  const fill = () => host.querySelector('[aria-label="Fill ' + label + ' login"]').click();
+  await act(async () => { fill(); });
+  const field = host.querySelector('#password');
+  expect(host.querySelector('#email').value).toBe(email);
+  expect(field.value).toBe(password);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, 'wrong');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await click('Sign in');
+  expect(host.textContent).toContain('Check the demo password');
+  await act(async () => { fill(); });
+  await click('Sign in');
+  expect(host.textContent).toContain(text);
+  expect(authService.login).not.toHaveBeenCalled();
+  expect(localStorage.length).toBe(0);
+});
 
 test('only two client previews, no real accounts, API authentication or edit actions', async () => {
   await act(async () => { root.render(<App />); });

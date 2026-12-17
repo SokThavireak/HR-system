@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { authService } from "../services/authService";
 import { PreviewChoices } from "./RolePreview";
+import { clientDemos } from "./clientDemo";
 import { Button, Input, Label, LoginLoader } from "../components/ui";
 import { ShaderAnimation } from "../components/ui/shader-animation";
 import { ScrollReveal, StaggerItem } from "../components/ui/staggered-reveal";
@@ -66,6 +67,12 @@ export default function LoginPage({ onLogin, onPreview }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+    const demo = clientDemos.find(item => item.email === email.trim().toLowerCase());
+    if (demo) {
+      if (password !== demo.password) return setError("Check the demo password shown below.");
+      onPreview(demo.destination);
+      return;
+    }
     setLoading(true);
     try {
       const { data } = await authService.login(email, password);
@@ -298,7 +305,13 @@ export default function LoginPage({ onLogin, onPreview }) {
           </form>
 
           <StaggerItem>
-            <PreviewChoices onSelect={onPreview} />
+            <PreviewChoices onSelect={onPreview} onFill={demo => {
+              setEmail(demo.email);
+              setPassword(demo.password);
+              setShowPassword(false);
+              setError("");
+              document.getElementById("email")?.focus();
+            }} />
           </StaggerItem>
         </ScrollReveal>
       </div>

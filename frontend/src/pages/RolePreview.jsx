@@ -4,6 +4,7 @@ import {
   Clock, Eye, House, MapPin, Search, ShieldCheck, Users, Wallet, ChartColumn
 } from 'lucide-react';
 import { samples } from './previewData';
+import { clientDemos } from './clientDemo';
 
 const roles = [
   { key: 'super', name: 'Super Admin', icon: ShieldCheck },
@@ -15,13 +16,28 @@ const sectionIcons = {
   Payroll: Wallet, Performance: ChartColumn,
 };
 
-export function PreviewChoices({ onSelect }) {
+export function PreviewChoices({ onSelect, onFill }) {
   return (
     <section aria-label="Client preview" className="mt-6 border-t border-[#ccbbaa] pt-5">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="font-semibold text-sm text-[#3d2b1f]">Client preview</h3>
-        <span className="flex items-center gap-1.5 text-xs font-medium text-[#705442]"><Eye size={15}/>View only</span>
+        <h3 className="font-semibold text-sm text-[#3d2b1f]">Client demo accounts</h3>
+        <span className="text-xs font-medium text-[#705442]">Sample data only</span>
       </div>
+      <div className="mt-2 divide-y divide-[#e3d5c9] rounded-xl border border-[#d9cabc] bg-[#fffbf7] px-3">
+        {clientDemos.map(demo => (
+          <div key={demo.email} className="flex items-center justify-between gap-2 py-2.5 text-xs text-[#493224]">
+            <div className="min-w-0 space-y-0.5">
+              <p className="font-bold">{demo.label} <span className="font-normal text-[#705442]">· {demo.destination === 'hr' ? 'Read only' : 'Interactive'}</span></p>
+              <p className="break-all">Email <strong className="select-all font-medium">{demo.email}</strong></p>
+              <p>Password <code className="select-all font-semibold">{demo.password}</code></p>
+            </div>
+            <button type="button" aria-label={'Fill ' + demo.label + ' login'} onClick={() => onFill(demo)}
+              className="shrink-0 rounded-lg bg-[#f4e5df] px-3 py-2.5 font-semibold text-[#8b080b] hover:bg-[#edd2ca] focus-visible:ring-2 focus-visible:ring-primary">Fill in</button>
+          </div>
+        ))}
+      </div>
+      <p className="mt-2 text-xs text-[#705442]">Choose Fill in, then Sign in. Demo changes reset on exit.</p>
+      <p className="mt-4 flex items-center gap-1.5 text-xs font-semibold text-[#705442]"><Eye size={15}/>Quick read-only previews</p>
       <div className="mt-3 grid grid-cols-2 gap-2.5">
         {roles.map(({ key, name, icon: Icon }) => (
           <button key={key} type="button" onClick={() => onSelect(key)}
@@ -30,7 +46,6 @@ export function PreviewChoices({ onSelect }) {
           </button>
         ))}
       </div>
-      <p className="mt-2.5 text-xs text-[#705442]">Explore sample data without signing in.</p>
     </section>
   );
 }
@@ -42,7 +57,7 @@ const badge = {
 };
 const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 
-function RecordTable({ section }) {
+export function RecordTable({ section }) {
   const [label, columns, rows, title] = section;
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState({ index: -1, direction: 1 });

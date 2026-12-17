@@ -1,6 +1,8 @@
 import TelegramSettings from "./TelegramSettings";
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { employeeService } from "../services/employeeService";
+import { employeeService as liveEmployeeService } from "../services/employeeService";
+import { createEmployeeDemo } from "./clientDemo";
+import { RecordTable } from "./RolePreview";
 import { captureFreshLocation } from "../services/locationHelper";
 import AttendancePage from "./AttendancePage";
 import ToastContainer from "../components/common/ToastContainer";
@@ -65,7 +67,8 @@ const StatusBadge = ({ status }) => {
    Layout matches AdminDashboard exactly:
    fixed sidebar + transparent main + shader bg
    ═══════════════════════════════════════════ */
-const EmployeeDashboard = ({ user, onLogout }) => {
+const EmployeeDashboard = ({ user, onLogout, demo = false }) => {
+  const [employeeService] = useState(() => demo ? createEmployeeDemo() : liveEmployeeService);
   const userRoles = (user?.roles || []).map((r) => (typeof r === "object" ? r.name : r));
   if (!userRoles.includes("ROLE_EMPLOYEE")) {
     if (typeof onLogout === "function") {
@@ -177,7 +180,7 @@ const EmployeeDashboard = ({ user, onLogout }) => {
     } catch (e) { console.error("[EmployeeDashboard] loadData error:", e); }
     clearTimeout(safetyTimer);
     finish();
-  }, []);
+  }, [employeeService]);
 
   useEffect(() => { loadData(); }, [loadData]);
 
@@ -187,7 +190,7 @@ const EmployeeDashboard = ({ user, onLogout }) => {
     if (clockBusy) return;
     setClockBusy(true);
     try {
-      const locationPayload = await captureFreshLocation();
+      const locationPayload = demo ? null : await captureFreshLocation();
       if (!todayRecord?.clockInTime) {
         const { data } = await employeeService.clockIn(locationPayload);
         setTodayRecord(data);
@@ -242,6 +245,7 @@ const EmployeeDashboard = ({ user, onLogout }) => {
     setProfileLoading(true);
     try {
       await employeeService.updateProfile(profileForm);
+      if (demo) setActiveUser(previous => ({ ...previous, ...profileForm }));
       showToast("Profile updated!");
       setEditProfile(false);
     } catch (err) { showToast(err.message || "Failed to save", "error"); }
@@ -277,14 +281,14 @@ const EmployeeDashboard = ({ user, onLogout }) => {
   const [activeUser, setActiveUser] = useState(user);
 
   useEffect(() => {
-    if (activeUser && activeUser.baseSalary === undefined) {
+    if (!demo && activeUser && activeUser.baseSalary === undefined) {
       authService.getCurrentUser()
         .then(res => {
           if (res.data) setActiveUser(res.data);
         })
         .catch(console.error);
     }
-  }, [activeUser]);
+  }, [activeUser, demo]);
 
   const initials = activeUser?.firstName && activeUser?.lastName
     ? `${activeUser.firstName.charAt(0)}${activeUser.lastName.charAt(0)}`
@@ -423,6 +427,12 @@ const EmployeeDashboard = ({ user, onLogout }) => {
 
         {/* Page Content */}
         <main className="relative flex flex-col flex-1 p-8" style={{ background: "transparent" }}>
+          {demo && (
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#d9cabc] bg-[#fffbf7] px-4 py-3 text-sm text-[#5c4033]">
+              <span><strong>Employee demo</strong> · Sample data and simulated GPS. Changes reset on exit.</span>
+              <button type="button" onClick={handleLogout} className="font-semibold text-primary underline">Exit demo</button>
+            </div>
+          )}
           <PageTransition variant="fadeUp" keyProp={section}>
 
             {/* ═══ DASHBOARD TAB ═══ */}
@@ -475,7 +485,7 @@ const EmployeeDashboard = ({ user, onLogout }) => {
                     { bg: "#f59e0b", v: summary?.lateDays ?? 0, k: "Late", icon: "clock" },
                     { bg: "#ef4444", v: summary?.absentDays ?? 0, k: "Absent", icon: "x" },
                     { bg: "#9a0002", v: `${Number(summary?.totalHours ?? 0).toFixed(1)}h`, k: "Total Hours", icon: "timer" },
-                    { bg: "#6366f1", v: summary?.attendanceRate ?? "-", k: "Rating (/5)", icon: "check" },
+                    { bg: "#6366f1", v: performance[0]?.overallScore ?? "-", k: "Rating (/5)", icon: "check" },
                     { bg: "#b45309", v: `${Number(summary?.overtimeHours ?? 0).toFixed(1)}h`, k: "Overtime", icon: "clock" },
                     { bg: "#3b82f6", v: summary?.leaveBalance?.ilRemaining ?? 0, k: "IL Left", icon: "calendar" },
                     { bg: "#f59e0b", v: summary?.leaveBalance?.sickRemaining ?? 0, k: "Sick Left", icon: "calendar" },
@@ -600,9 +610,15 @@ const EmployeeDashboard = ({ user, onLogout }) => {
             )}
 
             {/* ═══ ATTENDANCE TAB ═══ */}
-            {section === "attendance" && (
+            {section === "attendance" && (demo ? (
+              <RecordTable section={['My attendance', ['Date', 'Check-in', 'Check-out'], [
+                ['Today', todayRecord?.clockInTime ? new Date(todayRecord.clockInTime).toLocaleTimeString() : '—',
+                  todayRecord?.clockOutTime ? new Date(todayRecord.clockOutTime).toLocaleTimeString() : '—'],
+                ['16 Dec 2026', '08:57', '17:36'], ['15 Dec 2026', '09:19', '17:52'],
+              ]]} />
+            ) : (
               <AttendancePage showSidebar={false} user={user} />
-            )}
+            ))}
 
             {/* ═══ LEAVES TAB ═══ */}
             {section === "leaves" && (
@@ -765,7 +781,7 @@ const EmployeeDashboard = ({ user, onLogout }) => {
                   <h2 className="text-2xl font-bold" style={{ color: "#3d2b1f" }}>My Profile</h2>
                 </ScrollReveal>
 
-                <TelegramSettings />
+                {!demo && <TelegramSettings />}
                 {/* Profile Header Card */}
                 <StaggerItem>
                   <Card className="border-0 shadow-md overflow-hidden" style={{ background: "#fffbf7" }}>

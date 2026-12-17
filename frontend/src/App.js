@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import LoginPage from './pages/LoginPage';
 import RolePreview from './pages/RolePreview';
+import { exampleEmployee } from './pages/clientDemo';
 import AdminDashboard from './pages/AdminDashboard';
 import EmployeeDashboard from './pages/EmployeeDashboard';
 import RestrictedViewerPage from './pages/RestrictedViewerPage';
@@ -88,6 +89,10 @@ export default function App() {
   );
 
   if (loadingPage) return <LoadingPage />;
+
+  if (!user && preview === 'employee-demo') return (
+    <EmployeeDashboard demo user={exampleEmployee} onLogout={() => setPreview(null)} />
+  );
 
   if (!user && preview) return (
     <RolePreview key={preview} role={preview} onChange={setPreview} onExit={() => setPreview(null)} />
