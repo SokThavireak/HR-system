@@ -215,10 +215,11 @@ public class TelegramService {
         requireEmployee(link.getUser());
         if (verified.issuedAt() < link.getLinkedAt().getEpochSecond())
             throw new BadCredentialsException("Reopen the Mini App to sign in");
-        return createSession(proof, link);
+        consumeProof(proof, link);
+        return Map.of("linked", true);
     }
 
-    public record LoginResult(long telegramId, String firstName, Map<String, Object> session) {}
+    public record LoginResult(long telegramId, String firstName) {}
 
     @Transactional
     public LoginResult login(String initData, String username, String password) {
@@ -249,7 +250,8 @@ public class TelegramService {
         tokenRepo.findByUserIdAndUsedAtIsNull(user.getId()).forEach(token -> token.setUsedAt(now));
         var link = linkRepo.save(TelegramAccountLink.builder().user(user).telegramUserId(sender)
             .telegramUsername(verified.username()).linkedAt(now).build());
-        return new LoginResult(sender, user.getFirstName(), createSession(proof, link));
+        consumeProof(proof, link);
+        return new LoginResult(sender, user.getFirstName());
     }
 
     private String unusedProof(VerifiedTelegramUser verified) {
@@ -259,26 +261,11 @@ public class TelegramService {
         return proof;
     }
 
-    private Map<String, Object> createSession(String proof, TelegramAccountLink link) {
-        byte[] bytes = new byte[32];
-        SECURE_RANDOM.nextBytes(bytes);
-        String key = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        Instant expires = Instant.now().plusSeconds(300);
-        sessions.saveAndFlush(new com.hrms.entity.TelegramSession(proof, sha256Hex(key), link, expires));
-        return Map.of("session", key, "expiresAt", expires);
-    }
-
-    public User resolveActiveLinkedUser(String key) {
-        requireConfigured();
-        if (!StringUtils.hasText(key)) throw new BadCredentialsException("Missing Mini App session");
-        var session = sessions.findBySessionHash(sha256Hex(key))
-            .filter(s -> s.getExpiresAt().isAfter(Instant.now()))
-            .orElseThrow(() -> new BadCredentialsException("Reopen the Mini App to sign in"));
-        User user = userRepo.findByIdForUpdate(session.getUserId()).orElseThrow();
-        requireEmployee(user);
-        linkRepo.findByUserIdAndActiveTrue(user.getId()).filter(l -> l.getId().equals(session.getLinkId()))
-            .orElseThrow(() -> new AccessDeniedException("Telegram link revoked"));
-        return user;
+    // Keep a replay marker in the existing table. No bearer credential leaves the server.
+    private void consumeProof(String proof, TelegramAccountLink link) {
+        Instant expires = Instant.now().plusSeconds(telegramProperties.getInitDataMaxAgeSeconds());
+        sessions.saveAndFlush(new com.hrms.entity.TelegramSession(
+            proof, sha256Hex("login:" + proof), link, expires));
     }
 
     public boolean verifyWebhookSecret(String headerSecret) {

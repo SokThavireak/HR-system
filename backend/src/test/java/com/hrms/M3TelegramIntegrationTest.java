@@ -145,31 +145,32 @@ class M3TelegramIntegrationTest {
     }
 
     @Test
-    void passwordLoginConnectsOnlyVerifiedEmployeeAndLogoutRevokesSession() throws Exception {
-        String proof = buildSignedInitData(780001L, "lina_tg", Instant.now().getEpochSecond(), TEST_BOT_TOKEN);
+    void passwordLoginHandsOffToPrivateChatAndLogoutRevokesAccess() throws Exception {
+        String proof = buildSignedInitData(777001L, "lina_tg", Instant.now().getEpochSecond(), TEST_BOT_TOKEN);
         mockMvc.perform(post("/api/v1/telegram/mini-app/session").header("X-Telegram-Init-Data", proof))
             .andExpect(status().isOk()).andExpect(jsonPath("$.loginRequired").value(true))
             .andExpect(jsonPath("$.account").value("@lina_tg")).andExpect(jsonPath("$.session").doesNotExist());
         miniLogin(proof, lina.getEmail(), "wrong-password").andExpect(status().isUnauthorized());
         assertThat(tgLinkRepo.count()).isZero();
-        var result = miniLogin(proof, lina.getEmployeeId(), "LinaPass#2026!")
+        miniLogin(proof, lina.getEmployeeId(), "LinaPass#2026!")
             .andExpect(status().isOk()).andExpect(jsonPath("$.token").doesNotExist())
-            .andExpect(jsonPath("$.session").isString()).andReturn();
-        verify(bot).sendPrivateReply(eq(780001L), argThat(r -> r.keyboard() == Keyboard.MENU));
-        var session = objectMapper.readTree(result.getResponse().getContentAsString()).get("session").asText();
-        mockMvc.perform(get("/api/v1/telegram/mini-app/status").header("X-Telegram-Session", session))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.employee.firstName").value("Lina"));
+            .andExpect(jsonPath("$.linked").value(true)).andExpect(jsonPath("$.session").doesNotExist());
+        verify(bot).sendPrivateReply(eq(777001L), argThat(r -> r.keyboard() == Keyboard.MENU));
+        var point = Map.of("location", Map.of("latitude", site.getLatitude(),
+            "longitude", site.getLongitude(), "horizontal_accuracy", 7));
+        assertThat(chat(1, Map.of("text", "/gps")).keyboard()).isEqualTo(Keyboard.LOCATION);
+        assertThat(chat(2, point).text()).contains("Within range");
+        assertThat(attendanceRepo.count()).isZero();
+        assertThat(chat(3, Map.of("text", "Check in")).keyboard()).isEqualTo(Keyboard.LOCATION);
+        assertThat(chat(4, point).text()).contains("Checked in");
+        assertThat(chat(5, Map.of("text", "Check out")).keyboard()).isEqualTo(Keyboard.LOCATION);
+        assertThat(chat(6, point).text()).contains("Checked out");
+        assertThat(attendanceRepo.count()).isEqualTo(1);
         String other = buildSignedInitData(780002L, "other", Instant.now().getEpochSecond(), TEST_BOT_TOKEN);
         miniLogin(other, lina.getEmail(), "LinaPass#2026!").andExpect(status().isConflict());
-        assertThat(tgLinkRepo.findByUserId(lina.getId()).orElseThrow().getTelegramUserId()).isEqualTo(780001L);
-        mockMvc.perform(post("/api/v1/telegram/webhook")
-            .header("X-Telegram-Bot-Api-Secret-Token", TEST_WEBHOOK_SECRET)
-            .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(Map.of("message", Map.of(
-                "chat", Map.of("id", 780001L, "type", "private"), "from", Map.of("id", 780001L),
-                "message_id", 10, "date", Instant.now().getEpochSecond(), "text", "/logout")))))
-            .andExpect(status().isOk());
-        mockMvc.perform(get("/api/v1/telegram/mini-app/status").header("X-Telegram-Session", session))
-            .andExpect(status().isForbidden());
+        assertThat(tgLinkRepo.findByUserId(lina.getId()).orElseThrow().getTelegramUserId()).isEqualTo(777001L);
+        chat(10, Map.of("text", "/logout"));
+        assertThat(chat(11, Map.of("text", "/history")).keyboard()).isEqualTo(Keyboard.LOGIN);
         miniLogin(proof, lina.getEmail(), "LinaPass#2026!").andExpect(status().isUnauthorized());
         miniLogin(other, lina.getEmail(), "LinaPass#2026!").andExpect(status().isOk());
     }
@@ -212,7 +213,7 @@ class M3TelegramIntegrationTest {
         attendanceRepo.save(com.hrms.entity.Attendance.builder().user(nora).date(yesterday).build());
         assertThat(chat(12, Map.of("text", "/history")).text())
             .contains(java.time.LocalDate.now().toString()).doesNotContain(yesterday.toString());
-        assertThat(chat(13, Map.of("text", "/logout")).keyboard()).isEqualTo(Keyboard.REMOVE);
+        assertThat(chat(13, Map.of("text", "/logout")).keyboard()).isEqualTo(Keyboard.LOGIN);
         assertThat(tgLinkRepo.count()).isZero();
         assertThat(chat(14, Map.of("text", "/history")).keyboard()).isEqualTo(Keyboard.LOGIN);
     }
@@ -229,13 +230,13 @@ class M3TelegramIntegrationTest {
         chat(5, Map.of("text", "/checkin"));
         assertThat(chat(6, Map.of("location", point, "forward_origin", Map.of("type", "user")))).isNull();
         assertThat(chat(7, Map.of("location", Map.of("latitude", site.getLatitude(),
-            "longitude", site.getLongitude()))).keyboard()).isEqualTo(Keyboard.PHONE);
+            "longitude", site.getLongitude()))).keyboard()).isEqualTo(Keyboard.LOCATION);
         chat(8, Map.of("text", "/checkin"));
         chat(9, Map.of("text", "/cancel"));
         assertThat(chat(10, Map.of("location", point)).text()).contains("No current request");
         chat(11, Map.of("text", "/checkin"));
         assertThat(chat(12, Map.of("location", point, "date", Instant.now().minusSeconds(65).getEpochSecond()))).isNull();
-        assertThat(chat(13, Map.of("text", "/gps")).keyboard()).isEqualTo(Keyboard.PHONE);
+        assertThat(chat(13, Map.of("text", "/gps")).keyboard()).isEqualTo(Keyboard.LOCATION);
         assertThat(chat(14, Map.of("text", "/history", "chat", Map.of("type", "group", "id", -1)))).isNull();
         assertThat(chat(15, Map.of("text", "/history", "from", Map.of("id", 123)))).isNull();
         lina.setActive(false);
@@ -292,7 +293,7 @@ class M3TelegramIntegrationTest {
     }
 
     @Test
-    void fullTelegramLinkingMiniAppAttendanceIdempotencyDeactivationAndUnlinkFlow() throws Exception {
+    void oneTimeLinksAndSignedLaunchesCannotBeReplayed() throws Exception {
         // 0. Secrets redacted in properties toString
         assertThat(telegramProperties.toString()).doesNotContain(TEST_BOT_TOKEN);
         assertThat(telegramProperties.toString()).doesNotContain(TEST_WEBHOOK_SECRET);
@@ -392,71 +393,26 @@ class M3TelegramIntegrationTest {
                 .header("X-Telegram-Init-Data", forgedInitData))
             .andExpect(status().isUnauthorized());
 
-        // 3. Valid Mini App initData -> check-in + idempotent Telegram retry
         String validInitData = buildSignedInitData(777001L, "lina_tg", Instant.now().getEpochSecond(), TEST_BOT_TOKEN);
-        String clockInBody = objectMapper.writeValueAsString(Map.of(
-            "latitude", site.getLatitude(),
-            "longitude", site.getLongitude(),
-            "accuracyMeters", 15.0,
-            "capturedAt", Instant.now().toString(),
-            "idempotencyKey", "tg-retry-key-01"
-        ));
         String exchange = "/api/v1/telegram/mini-app/session";
         String proofHeader = "X-Telegram-Init-Data";
         mockMvc.perform(post(exchange).header(proofHeader, validInitData + "&user=duplicate"))
             .andExpect(status().isUnauthorized());
         mockMvc.perform(post(exchange).header(proofHeader, buildSignedInitData(777001L, "lina_tg",
             Instant.now().minusSeconds(1000).getEpochSecond(), TEST_BOT_TOKEN))).andExpect(status().isUnauthorized());
-        var result = mockMvc.perform(post(exchange).header(proofHeader, validInitData))
-            .andExpect(status().isOk()).andReturn();
-        String session = objectMapper.readTree(result.getResponse().getContentAsString()).get("session").asText();
+        mockMvc.perform(post(exchange).header(proofHeader, validInitData))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.linked").value(true))
+            .andExpect(jsonPath("$.session").doesNotExist());
         mockMvc.perform(post(exchange).header(proofHeader, validInitData)).andExpect(status().isUnauthorized());
-        mockMvc.perform(get("/api/v1/telegram/mini-app/status").header(proofHeader, validInitData))
-            .andExpect(status().isUnauthorized());
-
-        MvcResult firstIn = mockMvc.perform(post("/api/v1/telegram/mini-app/clock-in")
-                .header("X-Telegram-Session", session)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(clockInBody))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.source").value("TELEGRAM"))
-            .andExpect(jsonPath("$.checkInWorksiteName").value("Riverside Campus"))
-            .andReturn();
-        long attId = objectMapper.readTree(firstIn.getResponse().getContentAsString()).get("id").asLong();
-
-        // Retry with same idempotencyKey returns same attendance record
-        mockMvc.perform(post("/api/v1/telegram/mini-app/clock-in")
-                .header("X-Telegram-Session", session)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(clockInBody))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.id").value(attId));
-        assertThat(attendanceRepo.count()).isEqualTo(1);
-
-        mockMvc.perform(post("/api/v1/telegram/mini-app/clock-out")
-            .header("X-Telegram-Session", session).contentType(MediaType.APPLICATION_JSON)
-            .content(clockInBody.replace("15.0", "101.0"))).andExpect(status().isBadRequest());
-        mockMvc.perform(post("/api/v1/telegram/mini-app/clock-out")
-            .header("X-Telegram-Session", session).contentType(MediaType.APPLICATION_JSON)
-            .content(clockInBody)).andExpect(status().isOk()).andExpect(jsonPath("$.clockOutTime").exists());
-
-        // 4. Deactivated account is blocked from Mini App
-        lina.setActive(false);
-        userRepo.save(lina);
-        mockMvc.perform(get("/api/v1/telegram/mini-app/status")
-                .header("X-Telegram-Session", session))
-            .andExpect(status().isForbidden());
-
-        // 5. Reactivate and unlink -> Mini App access is revoked
-        lina.setActive(true);
-        userRepo.save(lina);
+        for (String action : List.of("clock-in", "clock-out")) {
+            mockMvc.perform(post("/api/v1/telegram/mini-app/" + action)
+                .header(proofHeader, validInitData)).andExpect(status().isUnauthorized());
+        }
+        assertThat(attendanceRepo.count()).isZero();
         mockMvc.perform(delete("/api/v1/employee/telegram/link")
                 .header("Authorization", "Bearer " + linaJwt))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.linked").value(false));
-
-        mockMvc.perform(get("/api/v1/telegram/mini-app/status")
-                .header("X-Telegram-Session", session))
-            .andExpect(status().isForbidden());
+        assertThat(chat(1, Map.of("text", "/checkin")).keyboard()).isEqualTo(Keyboard.LOGIN);
     }
 }

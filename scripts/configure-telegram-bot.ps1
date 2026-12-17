@@ -1,10 +1,10 @@
-# Configures the private HR_System Telegram test bot webhook and Mini App menu button.
+# Configures the private HR_System Telegram test bot webhook and command menu.
 # Requires environment variables:
 #   APP_TELEGRAM_BOT_TOKEN      - BotFather token (never echoed)
 #   APP_TELEGRAM_WEBHOOK_SECRET - Secret header value (1-256 chars: A-Za-z0-9_-)
 #   APP_PUBLIC_BASE_URL         - Approved HTTPS backend origin
-#   APP_TELEGRAM_MINI_APP_URL   - Optional separate frontend URL including /telegram
-# Use -CommandsOnly after backend upgrades to preserve the webhook and Mini App.
+# The backend uses APP_TELEGRAM_MINI_APP_URL for the sign-in button only.
+# Use -CommandsOnly after backend upgrades to preserve the webhook and menu button.
 param([switch]$CommandsOnly)
 
 $ErrorActionPreference = "Stop"
@@ -17,10 +17,10 @@ $DebugPreference = 'SilentlyContinue'
 function Set-PrivateAttendanceCommands {
     $commands = @(
         @{ command = 'start'; description = 'Open the attendance menu' }
-        @{ command = 'login'; description = 'Connect your HR account' }
+        @{ command = 'login'; description = 'Sign in to HR System' }
         @{ command = 'checkin'; description = 'Check in at your worksite' }
         @{ command = 'checkout'; description = 'Check out at your worksite' }
-        @{ command = 'gps'; description = 'Use phone GPS in the Mini App' }
+        @{ command = 'gps'; description = 'Check worksite distance without recording attendance' }
         @{ command = 'history'; description = 'View your attendance history' }
         @{ command = 'cancel'; description = 'Cancel a location request' }
         @{ command = 'logout'; description = 'Disconnect your HR account' }
@@ -58,18 +58,10 @@ if (-not [Uri]::TryCreate($baseUrl, [UriKind]::Absolute, [ref]$origin) -or
     $origin.Scheme -ne 'https' -or !$origin.Host -or $origin.UserInfo -or
     $origin.AbsolutePath -ne '/' -or $origin.Query -or $origin.Fragment -or
     $baseUrl -notmatch '^https://[^/@?#\\\s]+$') {
-    throw "APP_PUBLIC_BASE_URL must use https:// for Telegram webhook and Mini App."
+    throw "APP_PUBLIC_BASE_URL must use https:// for the Telegram webhook."
 }
 
 $webhookUrl = "$baseUrl/api/v1/telegram/webhook"
-$miniAppUrl = "$baseUrl/telegram"
-if ($env:APP_TELEGRAM_MINI_APP_URL) {
-    $miniAppUrl = $env:APP_TELEGRAM_MINI_APP_URL -replace '(?<!:)/{2,}', '/'
-    if ($miniAppUrl -notmatch '^https://[^/@?#\\\s]+/(telegram|mini-app)/?$') {
-        throw "APP_TELEGRAM_MINI_APP_URL must use an HTTPS frontend URL ending in /telegram or /mini-app."
-    }
-}
-
 $webhookBody = @{
     url                  = $webhookUrl
     secret_token         = $webhookSecret
@@ -86,13 +78,7 @@ try {
     Write-Output "Webhook configured."
     $operation = "setChatMenuButton"
 
-    $menuBody = @{
-        menu_button = @{
-            type    = "web_app"
-            text    = "Attendance"
-            web_app = @{ url = $miniAppUrl }
-        }
-    } | ConvertTo-Json -Depth 4 -Compress
+    $menuBody = @{ menu_button = @{ type = "commands" } } | ConvertTo-Json -Depth 4 -Compress
 
     $menuRes = Invoke-RestMethod -Method Post -Uri "https://api.telegram.org/bot$botToken/setChatMenuButton" `
         -ContentType "application/json" -Body $menuBody

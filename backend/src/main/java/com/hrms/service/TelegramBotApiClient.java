@@ -40,18 +40,16 @@ public class TelegramBotApiClient {
     }
 
     Map<String, Object> keyboard(TelegramChatService.Keyboard type) {
-        String url = telegramProperties.getMiniAppUrl().trim().replaceAll("(?<!:)/{2,}", "/");
         return switch (type) {
             case MENU -> Map.of("resize_keyboard", true, "keyboard", List.of(
                 List.of(button("Check in"), button("Check out")),
-                List.of(button("History"), button("Phone GPS")), List.of(button("Log out"))));
+                List.of(button("History"), button("Check location")), List.of(button("Log out"))));
             case LOCATION -> Map.of("resize_keyboard", true, "one_time_keyboard", true, "keyboard", List.of(
                 List.of(Map.of("text", "Share location", "request_location", true)),
-                List.of(button("Phone GPS"), button("Cancel"))));
-            case PHONE -> Map.of("inline_keyboard", List.of(List.of(Map.of(
-                "text", "Open Attendance", "web_app", Map.of("url", url)))));
+                List.of(button("Cancel"))));
             case LOGIN -> Map.of("inline_keyboard", List.of(List.of(Map.of(
-                "text", "Sign in to HR System", "web_app", Map.of("url", url)))));
+                "text", "Sign in", "web_app", Map.of("url",
+                    telegramProperties.getMiniAppUrl().trim().replaceAll("(?<!:)/{2,}", "/"))))));
             case REMOVE -> Map.of("remove_keyboard", true);
         };
     }
@@ -68,11 +66,9 @@ public class TelegramBotApiClient {
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("chat_id", chatId);
             payload.put("text", reply.text());
-            boolean needsUrl = reply.keyboard() == TelegramChatService.Keyboard.LOGIN
-                || reply.keyboard() == TelegramChatService.Keyboard.PHONE;
-            if (!needsUrl || telegramProperties.getMiniAppUrl().startsWith("https://")) {
+            if (reply.keyboard() != TelegramChatService.Keyboard.LOGIN
+                    || telegramProperties.getMiniAppUrl().startsWith("https://"))
                 payload.put("reply_markup", keyboard(reply.keyboard()));
-            }
 
             String json = objectMapper.writeValueAsString(payload);
             URI uri = URI.create("https://api.telegram.org/bot" + telegramProperties.getBotToken() + "/sendMessage");

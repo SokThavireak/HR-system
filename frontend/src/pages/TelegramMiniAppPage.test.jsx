@@ -5,9 +5,9 @@ import api from '../services/api';
 
 jest.mock('../services/api', () => ({ post: jest.fn(), get: jest.fn() }));
 
-test('retry a failed session, sign in and open attendance without reusing a successful proof', async () => {
+test('retry a failed session, sign in and close the window without accessing attendance', async () => {
   global.IS_REACT_ACT_ENVIRONMENT = true;
-  window.Telegram = { WebApp: { initData: 'signed-proof', ready: jest.fn() } };
+  window.Telegram = { WebApp: { initData: 'signed-proof', ready: jest.fn(), close: jest.fn() } };
   const host = document.createElement('div');
   document.body.appendChild(host);
   const root = createRoot(host);
@@ -15,8 +15,7 @@ test('retry a failed session, sign in and open attendance without reusing a succ
     api.post.mockRejectedValueOnce({ status: 500, message: 'Internal server error' })
       .mockResolvedValueOnce({ data: { loginRequired: true, account: '@employee' } })
       .mockRejectedValueOnce({ data: { error: 'Invalid credentials' } })
-      .mockResolvedValueOnce({ data: { session: 'attendance-session' } });
-    api.get.mockResolvedValueOnce({ data: { employee: { firstName: 'Test' }, worksiteAssigned: true } });
+      .mockResolvedValueOnce({ data: { linked: true } });
     await act(async () => { root.render(<TelegramMiniAppPage />); });
     expect(host.textContent).not.toContain('Check In');
     expect(host.textContent).not.toContain('Retry Location');
@@ -38,9 +37,10 @@ test('retry a failed session, sign in and open attendance without reusing a succ
     expect(api.post).toHaveBeenLastCalledWith('/telegram/mini-app/login',
       { username: '012345', password: ' pasted test value ' },
       { headers: { 'X-Telegram-Init-Data': 'signed-proof' } });
-    expect(api.get).toHaveBeenCalledWith('/telegram/mini-app/status',
-      { headers: { 'X-Telegram-Session': 'attendance-session' } });
-    expect(host.textContent).toContain('Check In');
+    expect(api.get).not.toHaveBeenCalled();
+    expect(window.Telegram.WebApp.close).toHaveBeenCalledTimes(1);
+    expect(host.textContent).toContain('Return to bot');
+    expect(host.textContent).not.toContain('Check In');
     expect(host.querySelector('form')).toBeNull();
     expect(localStorage.length).toBe(0);
   } finally {

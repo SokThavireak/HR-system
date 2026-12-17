@@ -26,14 +26,13 @@ import static com.hrms.service.TelegramChatService.Keyboard.*;
 @Service
 @RequiredArgsConstructor
 public class TelegramChatService {
-    public enum Keyboard { LOGIN, MENU, LOCATION, PHONE, REMOVE }
+    public enum Keyboard { LOGIN, MENU, LOCATION, REMOVE }
     public record Reply(String text, Keyboard keyboard) {}
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
     private static final String LOGIN_HELP = """
-        Tap Sign in to HR System below. Enter your work email or employee ID and password in the form.
-        Never send your password in this chat.
-        You can also use a one-time link from My Profile in HR System.""";
+        Tap Sign in below. Enter your work email or employee ID and password in the form.
+        After sign-in, return here to check in, check out or view history. Never send your password in chat.""";
     private final TelegramAccountLinkRepository links;
     private final UserRepository users;
     private final AttendanceRepository records;
@@ -47,7 +46,7 @@ public class TelegramChatService {
 
     public static Reply welcome(String name) {
         return new Reply("Welcome, " + name + "!\n/checkin · /checkout · /history\n"
-            + "/gps for phone location · /logout to disconnect", MENU);
+            + "/gps to check your location · /logout to disconnect", MENU);
     }
 
     // Lock the employee first, then read the current link, just as in link/unlink.
@@ -68,7 +67,7 @@ public class TelegramChatService {
         User user = link.getUser();
         if (command.equals("/logout") || command.equals("log out")) {
             telegram.unlinkTelegram(user.getId());
-            return new Reply("Logged out of Telegram attendance. Use /login to connect again.", REMOVE);
+            return new Reply("Logged out of Telegram attendance. Use /login to connect again.", LOGIN);
         }
         TelegramService.requireEmployee(user);
         if (message.has("location")) return locate(link, message, date);
@@ -78,8 +77,12 @@ public class TelegramChatService {
             case "/checkin", "check in" -> prompt(link, true, date);
             case "/checkout", "check out" -> prompt(link, false, date);
             case "/cancel", "cancel" -> new Reply("Location request cancelled.", MENU);
-            case "/gps", "phone gps" -> new Reply(
-                "Open Attendance, choose Check In or Check Out and allow location access on your phone.", PHONE);
+            case "/gps", "phone gps", "check location" -> {
+                if (!fresh(date)) yield expired();
+                link.setPendingAction("GPS");
+                link.setLocationRequestedAt(Instant.ofEpochSecond(date));
+                yield new Reply("Tap Share location within 60 seconds to check your worksite distance. This will not record attendance.", LOCATION);
+            }
             default -> command.equals("history") || command.matches("/history( [1-9][0-9]{0,5})?")
                 ? history(user, command) : new Reply("Choose an action or send /start.", MENU);
         };
@@ -101,7 +104,7 @@ public class TelegramChatService {
         link.setLocationRequestedAt(Instant.ofEpochSecond(date));
         return new Reply((in ? "Check in" : "Check out") + " at " + user.getWorksite().getName()
             + "\nTap Share location within 60 seconds. Your location will be sent in this chat."
-            + "\nOr choose Phone GPS to use the Mini App. Use /cancel to stop.", LOCATION);
+            + "\nUse /cancel to stop.", LOCATION);
     }
 
     private boolean fresh(long date) {
@@ -116,15 +119,17 @@ public class TelegramChatService {
     private Reply locate(TelegramAccountLink link, JsonNode message, long date) {
         Instant requested = link.getLocationRequestedAt();
         String action = link.getPendingAction();
-        link.clearLocationRequest();
         if (requested == null || !fresh(requested.getEpochSecond()) || !fresh(date)
-                || date < requested.getEpochSecond() || !("IN".equals(action) || "OUT".equals(action)))
+                || date < requested.getEpochSecond() || !("IN".equals(action) || "OUT".equals(action) || "GPS".equals(action))) {
+            link.clearLocationRequest();
             return expired();
+        }
         JsonNode point = message.path("location");
         if (message.has("venue")
                 || !point.path("latitude").isNumber() || !point.path("longitude").isNumber()
                 || !point.path("horizontal_accuracy").isNumber() || point.path("horizontal_accuracy").asDouble() <= 0)
-            return new Reply("Unable to verify this location and its accuracy. Open Attendance below and use phone GPS.", PHONE);
+            return new Reply("Telegram didn’t include GPS accuracy. Enable precise location and send your current location again within the original 60 seconds. Avoid map pins.", LOCATION);
+        link.clearLocationRequest();
         LocationAttendanceRequest request = LocationAttendanceRequest.builder()
             .latitude(point.get("latitude").asDouble()).longitude(point.get("longitude").asDouble())
             .accuracyMeters(point.get("horizontal_accuracy").asDouble()).capturedAt(Instant.ofEpochSecond(date))
@@ -135,9 +140,11 @@ public class TelegramChatService {
         if (worksite == null || !Boolean.TRUE.equals(worksite.getActive()))
             return new Reply("Ask HR to assign you an active worksite before recording attendance.", MENU);
         try {
-            AttendanceService.validateLocationAndComputeDistance(request, worksite, clock.instant());
+            double distance = AttendanceService.validateLocationAndComputeDistance(request, worksite, clock.instant());
+            if ("GPS".equals(action)) return new Reply("Within range of " + worksite.getName() + " · "
+                + Math.round(distance) + " m away. No attendance recorded.", MENU);
         } catch (IllegalArgumentException rejected) {
-            return new Reply(rejected.getMessage() + "\nStart a new request with /checkin or /checkout.", MENU);
+            return new Reply(rejected.getMessage() + "\nStart a new request with /gps, /checkin or /checkout.", MENU);
         }
         Long userId = link.getUser().getId();
         if ("IN".equals(action)) {
