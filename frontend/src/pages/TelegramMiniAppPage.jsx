@@ -29,10 +29,19 @@ async function checkLogin() {
   return exchange;
 }
 
-function EmployeeSignIn({ account, onSignedIn }) {
+function EmployeeSignIn({ account, demo, onSignedIn }) {
   const [busy, setBusy] = useState(false);
   const [visible, setVisible] = useState(false);
   const [error, setError] = useState('');
+
+  function fillDemo(event) {
+    const form = event.currentTarget.form;
+    setVisible(false);
+    setError('');
+    form.elements.username.value = demo.username;
+    form.elements.password.value = demo.password;
+    form.querySelector('[type="submit"]').focus();
+  }
 
   async function signIn(event) {
     event.preventDefault();
@@ -63,11 +72,23 @@ function EmployeeSignIn({ account, onSignedIn }) {
         <div className="flex items-center gap-2 bg-[#9a0002] px-5 py-4 text-sm font-bold text-white">
           <BadgeCheck size={22} aria-hidden="true" /> HR System · Telegram
         </div>
-        <form method="post" onSubmit={signIn} className="space-y-5 p-5">
+        <form method="post" onSubmit={signIn} className="space-y-4 p-5">
           <div>
             <h1 className="text-2xl font-bold tracking-tight">Employee sign-in</h1>
-            <p className="mt-2 break-words text-sm leading-5">Connect <strong>{account}</strong> to your HR account. This window will close after sign-in. Use the bot chat for attendance.</p>
+            <p className="mt-2 break-words text-sm leading-5">Connect <strong>{account}</strong> to HR, then return to the bot for attendance.</p>
           </div>
+          {demo?.username && demo?.password && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#ead6c9] bg-[#fcf3ed] p-3">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold">Demo employee</p>
+                <p className="text-[13px] leading-5 text-[#654f40] [overflow-wrap:anywhere]">{demo.username}</p>
+              </div>
+              <button type="button" disabled={busy} onClick={fillDemo}
+                className="min-h-[44px] rounded-xl bg-[#f4dfd7] px-4 text-sm font-semibold text-[#900002] hover:bg-[#efd0c5] focus-visible:outline-2 focus-visible:outline-[#9a0002] disabled:opacity-60">
+                Fill in
+              </button>
+            </div>
+          )}
           <div>
             <label className="mb-1.5 block text-sm font-semibold" htmlFor="tg-username">Work email or employee ID</label>
             <input id="tg-username" name="username" autoComplete="username" autoCapitalize="none"
@@ -105,6 +126,7 @@ function closeLogin() {
 
 export default function TelegramMiniAppPage() {
   const [account, setAccount] = useState('');
+  const [demo, setDemo] = useState(null);
   const [signedIn, setSignedIn] = useState(false);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -117,8 +139,10 @@ export default function TelegramMiniAppPage() {
     let active = true;
     checkLogin().then(data => {
       if (!active) return;
-      if (data.loginRequired && data.account) setAccount(data.account);
-      else if (data.linked || data.session) finish();
+      if (data.loginRequired && data.account) {
+        setAccount(data.account);
+        setDemo(data.demo);
+      } else if (data.linked || data.session) finish();
       else setError('Unable to confirm sign-in. Send /login in the bot.');
     }).catch(err => {
       if (active) setError(err.status >= 500 ? 'HR System is temporarily unavailable. Please try again.'
@@ -127,7 +151,7 @@ export default function TelegramMiniAppPage() {
     return () => { active = false; };
   }, [attempt, finish]);
 
-  if (account && !signedIn) return <EmployeeSignIn account={account} onSignedIn={finish} />;
+  if (account && !signedIn) return <EmployeeSignIn account={account} demo={demo} onSignedIn={finish} />;
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-[#efe6dd] p-4 text-[#3d2b1f]">

@@ -59,6 +59,7 @@ class M3TelegramIntegrationTest {
     @Autowired private TelegramAccountLinkRepository tgLinkRepo;
     @Autowired private TelegramLinkTokenRepository tgTokenRepo;
     @Autowired private PasswordEncoder passwordEncoder;
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
     @MockBean private TelegramBotApiClient bot;
 
     private Worksite site;
@@ -69,6 +70,7 @@ class M3TelegramIntegrationTest {
 
     @BeforeEach
     void setUp() throws Exception {
+        jdbc.update("delete from telegram_demo_access");
         tgTokenRepo.deleteAll();
         tgLinkRepo.deleteAll();
         reviewRepo.deleteAll();
@@ -184,6 +186,38 @@ class M3TelegramIntegrationTest {
         assertThat(chat(11, Map.of("text", "/history")).keyboard()).isEqualTo(Keyboard.LOGIN);
         miniLogin(proof, lina.getEmail(), "LinaPass#2026!").andExpect(status().isUnauthorized());
         miniLogin(other, lina.getEmail(), "LinaPass#2026!").andExpect(status().isOk());
+    }
+
+    @Test
+    void demoFillIsPrivateSingleUseAndBoundToTheSignedLaunch() throws Exception {
+        String email = "bot.employee@example.test";
+        lina.setEmail(email);
+        lina.setEmployeeId("910901");
+        userRepo.save(lina);
+        long now = Instant.now().getEpochSecond();
+        String proof = buildSignedInitData(780100L, "owner", now, TEST_BOT_TOKEN);
+        String other = buildSignedInitData(780101L, "visitor", now, TEST_BOT_TOKEN);
+        String session = "/api/v1/telegram/mini-app/session";
+        String header = "X-Telegram-Init-Data";
+        mockMvc.perform(post(session).header(header, proof)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.demo").doesNotExist());
+        jdbc.update("insert into telegram_demo_access (user_id, telegram_user_id) values (?, ?)", lina.getId(), 780100L);
+        var response = mockMvc.perform(post(session).header(header, proof)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.demo.username").value(email)).andReturn().getResponse();
+        assertThat(response.getHeader("Cache-Control")).contains("no-store");
+        String pass = objectMapper.readTree(response.getContentAsString()).at("/demo/password").asText();
+        assertThat(pass).isNotBlank();
+        assertThat(passwordEncoder.matches(pass, lina.getPassword())).isFalse();
+        mockMvc.perform(post(session).header(header, other)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.demo").doesNotExist());
+        miniLogin(other, email, pass).andExpect(status().isUnauthorized());
+        miniLogin(buildSignedInitData(780100L, "owner", now, TEST_BOT_TOKEN), email, pass)
+            .andExpect(status().isUnauthorized());
+        miniLogin(proof, nora.getEmail(), pass).andExpect(status().isUnauthorized());
+        assertThat(tgLinkRepo.count()).isZero();
+        miniLogin(proof, email, pass).andExpect(status().isOk()).andExpect(jsonPath("$.linked").value(true));
+        assertThat(tgLinkRepo.findByUserId(lina.getId()).orElseThrow().getTelegramUserId()).isEqualTo(780100L);
+        miniLogin(proof, email, pass).andExpect(status().isUnauthorized());
     }
 
     @Test

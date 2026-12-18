@@ -105,6 +105,14 @@ public class TelegramInitDataValidator {
         }
     }
 
+    // This password works only for the same verified, unconsumed Mini App launch.
+    public String demoPassword(VerifiedTelegramUser verified, long employeeId) {
+        String context = "hrms:telegram-demo:v1:" + employeeId + ":" + verified.proof();
+        byte[] signature = hmacSha256(telegramProperties.getBotToken().getBytes(StandardCharsets.UTF_8),
+            context.getBytes(StandardCharsets.UTF_8));
+        return "tg-demo-" + Base64.getUrlEncoder().withoutPadding().encodeToString(signature);
+    }
+
     private Map<String, String> parseQueryString(String query) {
         Map<String, String> result = new LinkedHashMap<>();
         for (String pair : query.split("&")) {

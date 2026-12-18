@@ -12,8 +12,9 @@ test('retry a failed session, sign in and close the window without accessing att
   document.body.appendChild(host);
   const root = createRoot(host);
   try {
+    const demo = { username: 'bot.employee@example.test', password: 'test-only-pass' };
     api.post.mockRejectedValueOnce({ status: 500, message: 'Internal server error' })
-      .mockResolvedValueOnce({ data: { loginRequired: true, account: '@employee' } })
+      .mockResolvedValueOnce({ data: { loginRequired: true, account: '@employee', demo } })
       .mockRejectedValueOnce({ data: { error: 'Invalid credentials' } })
       .mockResolvedValueOnce({ data: { linked: true } });
     await act(async () => { root.render(<TelegramMiniAppPage />); });
@@ -27,15 +28,28 @@ test('retry a failed session, sign in and close the window without accessing att
     expect(password.type).toBe('password');
     username.value = ' 012345 ';
     const submit = () => host.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    password.value = 'incorrect';
+    password.value = ' pasted test value ';
     await act(async () => { submit(); });
+    expect(api.post).toHaveBeenLastCalledWith('/telegram/mini-app/login',
+      { username: '012345', password: ' pasted test value ' },
+      { headers: { 'X-Telegram-Init-Data': 'signed-proof' } });
     expect(host.querySelector('[role=alert]').textContent).toBe('Invalid credentials');
     expect(password.value).toBe('');
-    password.value = ' pasted test value ';
+    await act(async () => { host.querySelector('[aria-label="Show password"]').click(); });
+    const fill = [...host.querySelectorAll('button')].find(b => b.textContent === 'Fill in');
+    await act(async () => { fill.click(); });
+    expect(username.value).toBe(demo.username);
+    expect(password.value).toBe(demo.password);
+    expect(password.type).toBe('password');
+    expect(host.textContent).not.toContain(demo.password);
+    expect(host.querySelector('[role=alert]')).toBeNull();
+    expect(document.activeElement).toBe(host.querySelector('[type=submit]'));
+    expect(api.post).toHaveBeenCalledTimes(3);
+    expect(window.Telegram.WebApp.close).not.toHaveBeenCalled();
     await act(async () => { submit(); });
     expect(api.post).toHaveBeenCalledTimes(4);
     expect(api.post).toHaveBeenLastCalledWith('/telegram/mini-app/login',
-      { username: '012345', password: ' pasted test value ' },
+      demo,
       { headers: { 'X-Telegram-Init-Data': 'signed-proof' } });
     expect(api.get).not.toHaveBeenCalled();
     expect(window.Telegram.WebApp.close).toHaveBeenCalledTimes(1);

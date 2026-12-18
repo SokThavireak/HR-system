@@ -5,6 +5,7 @@ import com.hrms.entity.TelegramAccountLink;
 import com.hrms.entity.TelegramLinkToken;
 import com.hrms.entity.User;
 import com.hrms.repository.TelegramAccountLinkRepository;
+import com.hrms.repository.TelegramDemoAccessRepository;
 import com.hrms.repository.TelegramLinkTokenRepository;
 import com.hrms.repository.UserRepository;
 import com.hrms.security.TelegramInitDataValidator;
@@ -29,6 +30,7 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Manages short-lived, single-use Telegram private-chat linking tokens,
@@ -41,8 +43,10 @@ public class TelegramService {
 
     private static final Logger log = LoggerFactory.getLogger(TelegramService.class);
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final String DEMO_EMAIL = "bot.employee@example.test";
 
     private final com.hrms.repository.TelegramSessionRepository sessions;
+    private final TelegramDemoAccessRepository demoAccess;
 
     private void requireConfigured() {
         if (!StringUtils.hasText(telegramProperties.getBotToken())
@@ -210,7 +214,13 @@ public class TelegramService {
         if (link == null) {
             String account = StringUtils.hasText(verified.username()) ? "@" + verified.username()
                 : "Telegram ID " + verified.telegramUserId();
-            return Map.of("loginRequired", true, "account", account);
+            Map<String, Object> response = new LinkedHashMap<>();
+            response.put("loginRequired", true);
+            response.put("account", account);
+            demoEmployee(verified).filter(user -> linkRepo.findByUserIdAndActiveTrue(user.getId()).isEmpty())
+                .ifPresent(user -> response.put("demo", Map.of("username", DEMO_EMAIL,
+                    "password", initDataValidator.demoPassword(verified, user.getId()))));
+            return response;
         }
         requireEmployee(link.getUser());
         if (verified.issuedAt() < link.getLinkedAt().getEpochSecond())
@@ -220,6 +230,14 @@ public class TelegramService {
     }
 
     public record LoginResult(long telegramId, String firstName) {}
+
+    private Optional<User> demoEmployee(VerifiedTelegramUser verified) {
+        return demoAccess.findByTelegramUserId(verified.telegramUserId())
+            .flatMap(grant -> userRepo.findById(grant.getUserId()))
+            .filter(user -> DEMO_EMAIL.equals(user.getEmail()) && "910901".equals(user.getEmployeeId()))
+            .filter(user -> Boolean.TRUE.equals(user.getActive())
+                && SiteAccess.onlyRole(user, com.hrms.entity.Role.RoleName.ROLE_EMPLOYEE));
+    }
 
     @Transactional
     public LoginResult login(String initData, String username, String password) {
@@ -234,12 +252,19 @@ public class TelegramService {
         String identifier = username.strip();
         String email = identifier.contains("@") ? identifier :
             userRepo.findByEmployeeId(identifier).map(User::getEmail).orElse("");
-        try {
-            authentication.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(email, password));
-        } catch (AuthenticationException invalid) {
-            throw new BadCredentialsException("Check your work email or employee ID and password.");
+        Optional<User> demo = DEMO_EMAIL.equals(identifier) && password.startsWith("tg-demo-")
+            ? demoEmployee(verified).filter(u -> MessageDigest.isEqual(
+                initDataValidator.demoPassword(verified, u.getId()).getBytes(StandardCharsets.UTF_8),
+                password.getBytes(StandardCharsets.UTF_8)))
+            : Optional.empty();
+        if (demo.isEmpty()) {
+            try {
+                authentication.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(email, password));
+            } catch (AuthenticationException invalid) {
+                throw new BadCredentialsException("Check your work email or employee ID and password.");
+            }
         }
-        User user = userRepo.findByEmail(email).flatMap(u -> userRepo.findByIdForUpdate(u.getId()))
+        User user = demo.or(() -> userRepo.findByEmail(email)).flatMap(u -> userRepo.findByIdForUpdate(u.getId()))
             .orElseThrow(() -> new BadCredentialsException("Sign in again."));
         requireEmployee(user);
         if (linkRepo.findByTelegramUserIdAndActiveTrue(sender).isPresent()

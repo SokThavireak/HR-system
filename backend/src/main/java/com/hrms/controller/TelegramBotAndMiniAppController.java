@@ -104,7 +104,8 @@ public class TelegramBotAndMiniAppController {
     }
 
     @PostMapping("/mini-app/session")
-    public Map<String, Object> exchange(@RequestHeader(value = "X-Telegram-Init-Data", required = false) String proof) {
-        return telegramService.exchange(proof);
+    public ResponseEntity<Map<String, Object>> exchange(@RequestHeader(value = "X-Telegram-Init-Data", required = false) String proof) {
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+            .body(telegramService.exchange(proof));
     }
 }
