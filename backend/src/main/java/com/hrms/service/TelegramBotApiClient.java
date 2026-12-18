@@ -24,7 +24,7 @@ import java.util.Map;
  */
 @Component
 @RequiredArgsConstructor
-public class TelegramBotApiClient {
+public class TelegramBotApiClient implements TelegramReminderSender {
 
     private static final Logger log = LoggerFactory.getLogger(TelegramBotApiClient.class);
 
@@ -86,6 +86,55 @@ public class TelegramBotApiClient {
             }
         } catch (Exception ex) {
             log.warn("[Telegram] Failed to send private chat reply: {}", ex.getClass().getSimpleName());
+        }
+    }
+
+    @Override
+    public SendResult sendMissedCheckoutReminder(Long chatId, String text, String statusWebAppUrl) {
+        if (!telegramProperties.isReplyEnabled()
+                || chatId == null
+                || !StringUtils.hasText(telegramProperties.getBotToken())
+                || !StringUtils.hasText(text)) {
+            return new SendResult(Outcome.CONFIRMED_FAILURE, null, null, "Telegram outbound replies disabled or not configured");
+        }
+        try {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("chat_id", chatId);
+            payload.put("text", text);
+            if (StringUtils.hasText(statusWebAppUrl) && statusWebAppUrl.startsWith("https://")) {
+                String cleanUrl = statusWebAppUrl.trim().replaceAll("(?<!:)/{2,}", "/");
+                payload.put("reply_markup", Map.of("inline_keyboard", List.of(List.of(Map.of(
+                    "text", "Open Attendance Status",
+                    "web_app", Map.of("url", cleanUrl)
+                )))));
+            }
+            String json = objectMapper.writeValueAsString(payload);
+            URI uri = URI.create("https://api.telegram.org/bot" + telegramProperties.getBotToken() + "/sendMessage");
+            HttpRequest request = HttpRequest.newBuilder(uri)
+                .timeout(Duration.ofSeconds(8))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json))
+                .build();
+
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            int status = response.statusCode();
+            if (status >= 200 && status < 300) {
+                Long msgId = null;
+                try {
+                    var node = objectMapper.readTree(response.body());
+                    if (node.path("result").path("message_id").isIntegralNumber()) {
+                        msgId = node.path("result").path("message_id").asLong();
+                    }
+                } catch (Exception ignored) {}
+                return new SendResult(Outcome.SENT, status, msgId, "OK");
+            }
+            return new SendResult(Outcome.CONFIRMED_FAILURE, status, null, "HTTP_" + status);
+        } catch (java.net.ConnectException ex) {
+            return new SendResult(Outcome.CONFIRMED_FAILURE, null, null, "CONNECT_FAILED");
+        } catch (java.net.http.HttpTimeoutException | java.net.SocketTimeoutException | java.io.EOFException ex) {
+            return new SendResult(Outcome.DELIVERY_UNKNOWN, null, null, ex.getClass().getSimpleName());
+        } catch (Exception ex) {
+            return new SendResult(Outcome.DELIVERY_UNKNOWN, null, null, ex.getClass().getSimpleName());
         }
     }
 }

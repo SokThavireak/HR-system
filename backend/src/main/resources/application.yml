@@ -50,6 +50,10 @@ app:
     reply-enabled: ${APP_TELEGRAM_REPLY_ENABLED:false}
     link-ttl-seconds: ${APP_TELEGRAM_LINK_TTL_SECONDS:300}
     init-data-max-age-seconds: ${APP_TELEGRAM_INIT_DATA_MAX_AGE_SECONDS:300}
+  attendance:
+    reminders:
+      enabled: ${APP_ATTENDANCE_REMINDERS_ENABLED:true}
+      poll-ms: ${APP_ATTENDANCE_REMINDERS_POLL_MS:60000}
   demo-seed:
     enabled: ${APP_DEMO_SEED_ENABLED:false}
     reset-db: ${APP_DEMO_SEED_RESET_DB:false}

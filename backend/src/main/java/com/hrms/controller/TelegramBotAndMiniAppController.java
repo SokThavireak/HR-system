@@ -108,4 +108,11 @@ public class TelegramBotAndMiniAppController {
         return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
             .body(telegramService.exchange(proof));
     }
+
+    @GetMapping("/mini-app/status")
+    public ResponseEntity<com.hrms.dto.AttendanceReceiptResponse> miniAppStatus(
+            @RequestHeader(value = "X-Telegram-Status-Token", required = false) String statusToken) {
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+            .body(telegramService.getMiniAppStatus(statusToken));
+    }
 }

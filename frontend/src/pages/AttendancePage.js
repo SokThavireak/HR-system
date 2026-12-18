@@ -1,4 +1,6 @@
 import CorrectionPanel from "./CorrectionPanel";
+import WorksiteExceptionsPanel from "./WorksiteExceptionsPanel";
+import WorkSchedulePanel from "./WorkSchedulePanel";
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import { attendanceService } from "../services/attendanceService";
 import ToastContainer from "../components/common/ToastContainer";
@@ -403,6 +405,8 @@ const AttendancePage = ({ showSidebar = true, standalone = false, admin = false,
 
   return (
     <div className={wrapperClass}>
+      {!isEmployee && <WorksiteExceptionsPanel />}
+      {!isEmployee && <WorkSchedulePanel readOnly={isReadOnly} />}
       {!isEmployee && <CorrectionPanel readOnly={isReadOnly} />}
       <ToastContainer toasts={toasts} onRemove={removeToast} />
 

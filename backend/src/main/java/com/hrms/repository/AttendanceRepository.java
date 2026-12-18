@@ -12,7 +12,25 @@ import java.util.List;
 import java.util.Optional;
 
 public interface AttendanceRepository extends JpaRepository<Attendance, Long> {
-    @Query("select a from Attendance a where a.user.worksite.id = :site "
+    @Query("select a from Attendance a where a.user.id = :userId "
+        + "and (a.clockInTime is not null or a.clockOutTime is not null) "
+        + "order by coalesce(a.clockOutAt, a.clockInAt) desc, coalesce(a.clockOutTime, a.clockInTime) desc, a.id desc")
+    List<Attendance> latestPunch(@Param("userId") Long userId, Pageable limit);
+
+    Optional<Attendance> findFirstByUserIdAndClockInTimeIsNotNullAndClockOutTimeIsNullOrderByClockInTimeDesc(Long userId);
+
+    List<Attendance> findByScheduleId(Long scheduleId);
+
+    @Query("select a from Attendance a where coalesce(a.checkInWorksiteId, a.user.worksite.id) = :site "
+        + "and a.clockInTime is not null and a.clockOutTime is null and a.scheduledEndAt is not null "
+        + "order by a.scheduledEndAt asc, a.id asc")
+    List<Attendance> findOpenScheduledAtSite(@Param("site") Long site);
+
+    @Query("select a from Attendance a where a.clockInTime is not null and a.clockOutTime is null "
+        + "and a.scheduledEndAt is not null order by a.scheduledEndAt asc, a.id asc")
+    List<Attendance> findAllOpenScheduled();
+
+    @Query("select a from Attendance a where coalesce(a.checkInWorksiteId, a.user.worksite.id) = :site "
         + "and (:id is null or a.id = :id) and (:user is null or a.user.id = :user) "
         + "and a.date between :start and :end")
     Page<Attendance> atSite(@Param("site") Long site, @Param("id") Long id, @Param("user") Long user,

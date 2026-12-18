@@ -2,32 +2,44 @@ package com.hrms.service;
 
 import static com.hrms.config.AppAttendanceProperties.*;
 
-import com.hrms.entity.Role;
 import com.hrms.dto.LocationAttendanceRequest;
 import com.hrms.entity.Attendance;
 import com.hrms.entity.Attendance.AttendanceStatus;
+import com.hrms.entity.AttendanceCorrection;
+import com.hrms.entity.Role;
 import com.hrms.entity.User;
+import com.hrms.entity.WorkSchedule;
 import com.hrms.entity.Worksite;
 import com.hrms.repository.AttendanceRepository;
 import com.hrms.repository.UserRepository;
+import com.hrms.repository.WorkScheduleRepository;
+import com.hrms.repository.WorksiteRepository;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Single authoritative attendance service used by all web and Telegram check-in/out entry points.
  * Resolves employee identity and assigned worksite on the server, validates location policy
- * in unrounded metres, serializes concurrent attempts per employee, and preserves original
- * check-in worksite snapshots. Never logs raw employee coordinates.
+ * in unrounded metres, supports scheduled overnight shifts in worksite-local time,
+ * serializes concurrent attempts per employee, and preserves original check-in worksite snapshots.
+ * Never logs raw employee coordinates.
  */
 @Service
 @RequiredArgsConstructor
@@ -38,7 +50,9 @@ public class AttendanceService {
 
     private final AttendanceRepository attendanceRepo;
     private final UserRepository userRepo;
-    private final java.time.Clock clock;
+    private final WorkScheduleRepository scheduleRepo;
+    private final WorksiteRepository worksiteRepo;
+    private final Clock clock;
 
     @Transactional
     public Attendance clockIn(Long userId, LocationAttendanceRequest req, String source) {
@@ -49,10 +63,29 @@ public class AttendanceService {
         Worksite site = requireAssignedActiveWorksite(user);
         double exactDistance = validateLocationAndComputeDistance(req, site, received);
 
-        LocalDate today = LocalDate.now();
-        Attendance existing = attendanceRepo.findByUserIdAndDate(userId, today).orElse(null);
-
         String idempotencyKey = normalizeKey(req != null ? req.getIdempotencyKey() : null);
+
+        // Check for an already-open shift (including an overnight shift from yesterday)
+        Optional<Attendance> openOpt = attendanceRepo
+            .findFirstByUserIdAndClockInTimeIsNotNullAndClockOutTimeIsNullOrderByClockInTimeDesc(userId);
+        if (openOpt.isPresent()) {
+            Attendance open = openOpt.get();
+            if (idempotencyKey != null && idempotencyKey.equals(open.getCheckInIdempotencyKey())) {
+                log.info("[Attendance] Idempotent clock-in replay for userId={} attendanceId={}", userId, open.getId());
+                return open;
+            }
+            throw new IllegalStateException("Already clocked in — please check out before starting a new shift");
+        }
+
+        ZoneId siteZone = site.resolvedZoneId();
+        ZonedDateTime localZdt = ZonedDateTime.ofInstant(received, siteZone);
+        LocalDateTime now = localZdt.toLocalDateTime();
+        LocalDate localToday = localZdt.toLocalDate();
+
+        WorkSchedule matchedSchedule = findMatchingSchedule(userId, site.getId(), received);
+        LocalDate workday = matchedSchedule != null ? matchedSchedule.getStartDate() : localToday;
+
+        Attendance existing = attendanceRepo.findByUserIdAndDate(userId, workday).orElse(null);
         if (existing != null && idempotencyKey != null && idempotencyKey.equals(existing.getCheckInIdempotencyKey())) {
             log.info("[Attendance] Idempotent clock-in replay for userId={} attendanceId={}", userId, existing.getId());
             return existing;
@@ -61,13 +94,12 @@ public class AttendanceService {
             throw new IllegalStateException("Already clocked in for today");
         }
 
-
-        LocalDateTime now = LocalDateTime.now();
         Attendance attendance = Attendance.builder()
             .user(user)
-            .date(today)
+            .date(workday)
             .clockInTime(now)
-            .status(getStatus(now))
+            .clockInAt(received)
+            .status(getStatus(now, received, matchedSchedule))
             .clockInNote(req.getNote())
             .checkInWorksiteId(site.getId())
             .checkInWorksiteName(site.getName())
@@ -75,10 +107,16 @@ public class AttendanceService {
             .checkInAccuracyMeters(roundMeters(req.getAccuracyMeters()))
             .checkInIdempotencyKey(idempotencyKey)
             .source(StringUtils.hasText(source) ? source : "WEB")
+            .worksiteTimezone(siteZone.getId())
+            .scheduleId(matchedSchedule != null ? matchedSchedule.getId() : null)
+            .scheduledStartAt(matchedSchedule != null ? matchedSchedule.getScheduledStartAt() : null)
+            .scheduledEndAt(matchedSchedule != null ? matchedSchedule.getScheduledEndAt() : null)
+            .graceMinutes(matchedSchedule != null ? matchedSchedule.getGraceMinutes() : null)
             .build();
+
         Attendance saved = attendanceRepo.save(attendance);
-        log.info("[Attendance] Clock-in persisted userId={} worksiteId={} source={} distanceM={}",
-            userId, site.getId(), saved.getSource(), saved.getCheckInDistanceMeters());
+        log.info("[Attendance] Clock-in persisted userId={} worksiteId={} source={} distanceM={} scheduled={}",
+            userId, site.getId(), saved.getSource(), saved.getCheckInDistanceMeters(), matchedSchedule != null);
         return saved;
     }
 
@@ -91,25 +129,39 @@ public class AttendanceService {
         Worksite site = requireAssignedActiveWorksite(user);
         double exactDistance = validateLocationAndComputeDistance(req, site, received);
 
-        LocalDate today = LocalDate.now();
-        Attendance existing = attendanceRepo.findByUserIdAndDate(userId, today).orElse(null);
-
         String idempotencyKey = normalizeKey(req != null ? req.getIdempotencyKey() : null);
-        if (existing != null && existing.getClockOutTime() != null
-                && idempotencyKey != null && idempotencyKey.equals(existing.getCheckOutIdempotencyKey())) {
-            log.info("[Attendance] Idempotent clock-out replay for userId={} attendanceId={}", userId, existing.getId());
-            return existing;
-        }
-        if (existing == null || existing.getClockInTime() == null) {
-            throw new IllegalStateException("No open check-in found for today");
-        }
-        if (existing.getClockOutTime() != null) {
-            throw new IllegalStateException("Already clocked out today");
+
+        // First check for an open shift (supports overnight shifts crossing midnight)
+        Attendance existing = attendanceRepo
+            .findFirstByUserIdAndClockInTimeIsNotNullAndClockOutTimeIsNullOrderByClockInTimeDesc(userId)
+            .orElse(null);
+
+        if (existing == null) {
+            // Check idempotent replay against latest saved punch
+            List<Attendance> latest = attendanceRepo.latestPunch(userId, PageRequest.of(0, 1));
+            if (!latest.isEmpty()) {
+                Attendance last = latest.get(0);
+                if (last.getClockOutTime() != null && idempotencyKey != null
+                        && idempotencyKey.equals(last.getCheckOutIdempotencyKey())) {
+                    log.info("[Attendance] Idempotent clock-out replay for userId={} attendanceId={}", userId, last.getId());
+                    return last;
+                }
+            }
+            LocalDate localToday = ZonedDateTime.ofInstant(received, site.resolvedZoneId()).toLocalDate();
+            Attendance todayRow = attendanceRepo.findByUserIdAndDate(userId, localToday).orElse(null);
+            if (todayRow != null && todayRow.getClockOutTime() != null) {
+                throw new IllegalStateException("Already clocked out today");
+            }
+            throw new IllegalStateException("No open check-in found");
         }
 
-
-        LocalDateTime now = LocalDateTime.now();
+        ZoneId shiftZone = resolveShiftZone(existing, site);
+        LocalDateTime now = ZonedDateTime.ofInstant(received, shiftZone).toLocalDateTime();
         existing.setClockOutTime(now);
+        existing.setClockOutAt(received);
+        if (existing.getWorksiteTimezone() == null) {
+            existing.setWorksiteTimezone(shiftZone.getId());
+        }
         calculateHours(existing);
         if (StringUtils.hasText(req.getNote())) {
             existing.setClockOutNote(req.getNote());
@@ -128,6 +180,40 @@ public class AttendanceService {
 
     public Attendance findByUserAndDate(Long userId, LocalDate date) {
         return attendanceRepo.findByUserIdAndDate(userId, date).orElse(null);
+    }
+
+    public Optional<Attendance> findOpenShift(Long userId) {
+        return attendanceRepo.findFirstByUserIdAndClockInTimeIsNotNullAndClockOutTimeIsNullOrderByClockInTimeDesc(userId);
+    }
+
+    public Instant nowInstant() {
+        return clock.instant();
+    }
+
+    public LocalDate currentDateFor(User user) {
+        ZoneId zone = user != null && user.getWorksite() != null
+            ? user.getWorksite().resolvedZoneId()
+            : ZoneId.of(DEFAULT_TIMEZONE);
+        return ZonedDateTime.ofInstant(clock.instant(), zone).toLocalDate();
+    }
+
+    private WorkSchedule findMatchingSchedule(Long userId, Long worksiteId, Instant punchInstant) {
+        Instant windowStart = punchInstant;
+        Instant windowEnd = punchInstant.plus(SCHEDULE_MATCH_EARLY_HOURS, ChronoUnit.HOURS);
+        List<WorkSchedule> candidates = scheduleRepo.findMatchingForPunch(userId, windowStart, windowEnd);
+        return candidates.stream()
+            .filter(s -> s.getWorksite() != null && Objects.equals(s.getWorksite().getId(), worksiteId))
+            .findFirst()
+            .orElse(null);
+    }
+
+    private ZoneId resolveShiftZone(Attendance row, Worksite fallbackSite) {
+        if (StringUtils.hasText(row.getWorksiteTimezone())) {
+            try {
+                return ZoneId.of(row.getWorksiteTimezone().trim());
+            } catch (Exception ignored) {}
+        }
+        return fallbackSite != null ? fallbackSite.resolvedZoneId() : ZoneId.of(DEFAULT_TIMEZONE);
     }
 
     public static double calculateDistanceMeters(double lat1, double lon1, double lat2, double lon2) {
@@ -204,29 +290,71 @@ public class AttendanceService {
     }
 
     private void calculateHours(Attendance row) {
-        double hours = ChronoUnit.MINUTES.between(row.getClockInTime(), row.getClockOutTime()) / 60.0;
+        long minutes;
+        if (row.getClockInAt() != null && row.getClockOutAt() != null) {
+            minutes = ChronoUnit.MINUTES.between(row.getClockInAt(), row.getClockOutAt());
+        } else {
+            minutes = ChronoUnit.MINUTES.between(row.getClockInTime(), row.getClockOutTime());
+        }
+        double hours = Math.max(0, minutes) / 60.0;
         row.setHoursWorked(Math.round(hours * 100.0) / 100.0);
         row.setOvertimeHours(Math.round(Math.max(0, hours - 8.0) * 100.0) / 100.0);
     }
 
     // Caller holds the employee lock and commits this with the independent review.
-    public void applyCorrection(User user, com.hrms.entity.AttendanceCorrection change) {
-        LocalDate date = change.getAfterIn().toLocalDate();
-        Attendance row = attendanceRepo.findByUserIdAndDate(user.getId(), date)
-            .orElseGet(() -> Attendance.builder().date(date).user(user).build());
-        if (!java.util.Objects.equals(row.getId(), change.getOriginalId())
-                || !java.util.Objects.equals(row.getVersion(), change.getOriginalVersion())) {
-            throw new IllegalStateException("Attendance changed since submission. Submit a fresh request.");
+    public Attendance applyCorrection(User user, AttendanceCorrection change) {
+        LocalDate workday = change.getWorkday() != null
+            ? change.getWorkday()
+            : change.getAfterIn().toLocalDate();
+
+        Attendance row;
+        if (change.getOriginalId() != null) {
+            row = attendanceRepo.findById(change.getOriginalId())
+                .orElseThrow(() -> new IllegalStateException("Original attendance record no longer exists"));
+            if (!Objects.equals(row.getUser().getId(), user.getId())
+                    || !Objects.equals(row.getVersion(), change.getOriginalVersion())) {
+                throw new IllegalStateException("Attendance changed since submission. Submit a fresh request.");
+            }
+        } else {
+            row = attendanceRepo.findByUserIdAndDate(user.getId(), workday)
+                .orElseGet(() -> Attendance.builder().date(workday).user(user).build());
+            if (!Objects.equals(row.getId(), change.getOriginalId())
+                    || !Objects.equals(row.getVersion(), change.getOriginalVersion())) {
+                throw new IllegalStateException("Attendance changed since submission. Submit a fresh request.");
+            }
         }
+
+        Worksite site = change.getSiteId() != null
+            ? worksiteRepo.findById(change.getSiteId()).orElse(user.getWorksite())
+            : user.getWorksite();
+        ZoneId zone = site != null ? site.resolvedZoneId() : ZoneId.of(DEFAULT_TIMEZONE);
+
         row.setClockInTime(change.getAfterIn());
         row.setClockOutTime(change.getAfterOut());
-        row.setStatus(getStatus(change.getAfterIn()));
+        row.setClockInAt(change.getAfterIn().atZone(zone).toInstant());
+        row.setClockOutAt(change.getAfterOut().atZone(zone).toInstant());
+        if (row.getWorksiteTimezone() == null) {
+            row.setWorksiteTimezone(zone.getId());
+        }
+        if (row.getCheckInWorksiteId() == null && site != null) {
+            row.setCheckInWorksiteId(site.getId());
+            row.setCheckInWorksiteName(site.getName());
+        }
+        if (row.getCheckOutWorksiteId() == null && site != null) {
+            row.setCheckOutWorksiteId(site.getId());
+            row.setCheckOutWorksiteName(site.getName());
+        }
+        row.setStatus(getStatus(change.getAfterIn(), row.getClockInAt(), null));
         row.setSource("CORRECTION");
         calculateHours(row);
-        attendanceRepo.save(row);
+        return attendanceRepo.save(row);
     }
 
-    private AttendanceStatus getStatus(LocalDateTime clockIn) {
+    private AttendanceStatus getStatus(LocalDateTime clockIn, Instant clockInInstant, WorkSchedule schedule) {
+        if (schedule != null && schedule.getScheduledStartAt() != null && clockInInstant != null) {
+            return clockInInstant.isAfter(schedule.getScheduledStartAt().plus(15, ChronoUnit.MINUTES))
+                ? AttendanceStatus.LATE : AttendanceStatus.PRESENT;
+        }
         return clockIn.getHour() > 9 || (clockIn.getHour() == 9 && clockIn.getMinute() > 15)
             ? AttendanceStatus.LATE : AttendanceStatus.PRESENT;
     }

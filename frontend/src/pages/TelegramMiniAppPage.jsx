@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import api from '../services/api';
-import { BadgeCheck, Eye, EyeOff } from 'lucide-react';
+import { BadgeCheck, Eye, EyeOff, RefreshCw } from 'lucide-react';
 
 // React StrictMode can mount twice. Exchange a signed launch only once.
 let exchange;
@@ -124,16 +124,121 @@ function closeLogin() {
   }
 }
 
+function formatTime(isoLocal) {
+  if (!isoLocal) return '—';
+  return String(isoLocal).replace('T', ' ').slice(0, 16);
+}
+
+function AttendanceReceiptView({ receipt, statusToken, onRefresh, refreshing, statusError }) {
+  const stateLabel = receipt.state === 'CHECKED_IN'
+    ? 'Checked in (open shift)'
+    : receipt.state === 'CHECKED_OUT'
+      ? 'Checked out'
+      : 'No history yet';
+  const badgeStyle = receipt.state === 'CHECKED_IN'
+    ? 'bg-[#dcfce7] text-[#15803d]'
+    : receipt.state === 'CHECKED_OUT'
+      ? 'bg-[#e0f2fe] text-[#0369a1]'
+      : 'bg-[#f3ebe4] text-[#654f40]';
+
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-[#efe6dd] p-4 text-[#3d2b1f]">
+      <section className="w-full max-w-sm overflow-hidden rounded-2xl bg-[#fffbf7] shadow-md">
+        <div className="flex items-center justify-between bg-[#9a0002] px-5 py-4 text-sm font-bold text-white">
+          <span className="flex items-center gap-2"><BadgeCheck size={20} aria-hidden="true" /> Attendance receipt</span>
+          <span className="text-xs font-normal opacity-90">{receipt.worksiteTimezone || 'Local time'}</span>
+        </div>
+        <div className="space-y-4 p-5">
+          <div className="flex items-center justify-between gap-2">
+            <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${badgeStyle}`}>
+              {stateLabel}
+            </span>
+            {receipt.overdue && (
+              <span className="inline-flex rounded-full bg-[#fee2e2] px-2.5 py-1 text-xs font-semibold text-[#b91c1c]">
+                Overdue checkout
+              </span>
+            )}
+          </div>
+
+          {receipt.state === 'NO_HISTORY' ? (
+            <p role="status" className="text-sm text-[#654f40]">{receipt.message || 'No attendance recorded yet.'}</p>
+          ) : (
+            <dl className="space-y-2 rounded-xl border border-[#ead6c9] bg-[#fcf8f5] p-3.5 text-sm">
+              <div className="flex justify-between gap-2">
+                <dt className="text-[#654f40]">Latest action</dt>
+                <dd className="font-semibold">{receipt.latestAction === 'CLOCK_OUT' ? 'Check out' : 'Check in'}</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-[#654f40]">Workday</dt>
+                <dd className="font-semibold">{receipt.workday || '—'}</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-[#654f40]">Recorded time</dt>
+                <dd className="font-semibold">{formatTime(receipt.recordedAt)}</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-[#654f40]">Worksite</dt>
+                <dd className="font-semibold text-right">{receipt.worksite || '—'}</dd>
+              </div>
+            </dl>
+          )}
+
+          {statusError && (
+            <p role="alert" className="rounded-lg bg-[#fee2e2] px-3 py-2 text-xs font-medium text-[#9a0002]">
+              {statusError}
+            </p>
+          )}
+
+          {statusToken && (
+            <button type="button" disabled={refreshing} onClick={onRefresh}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#9a0002] bg-white py-2.5 text-sm font-semibold text-[#9a0002] disabled:opacity-60">
+              <RefreshCw size={15} className={refreshing ? 'animate-spin' : ''} />
+              {refreshing ? 'Checking status…' : 'Check status'}
+            </button>
+          )}
+
+          <button type="button" onClick={closeLogin}
+            className="w-full rounded-xl bg-[#9a0002] py-3 font-semibold text-white">Return to bot</button>
+          <p className="text-center text-xs text-[#654f40]">
+            Read-only receipt. Use /checkin or /checkout in the bot chat to record attendance.
+          </p>
+        </div>
+      </section>
+    </main>
+  );
+}
+
 export default function TelegramMiniAppPage() {
   const [account, setAccount] = useState('');
   const [demo, setDemo] = useState(null);
   const [signedIn, setSignedIn] = useState(false);
+  const [receipt, setReceipt] = useState(null);
+  const [statusToken, setStatusToken] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+  const [statusError, setStatusError] = useState('');
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+
   const finish = useCallback(() => {
     setSignedIn(true);
     closeLogin();
   }, []);
+
+  const refreshReceipt = useCallback(async () => {
+    if (!statusToken || refreshing) return;
+    setRefreshing(true);
+    setStatusError('');
+    try {
+      const { data } = await api.get('/telegram/mini-app/status', {
+        headers: { 'X-Telegram-Status-Token': statusToken }
+      });
+      setReceipt(data);
+    } catch (err) {
+      setStatusError(err.data?.error || err.message || 'Unable to confirm status. Reopen the Mini App and try again.');
+    } finally {
+      setRefreshing(false);
+    }
+  }, [statusToken, refreshing]);
 
   useEffect(() => {
     let active = true;
@@ -142,8 +247,15 @@ export default function TelegramMiniAppPage() {
       if (data.loginRequired && data.account) {
         setAccount(data.account);
         setDemo(data.demo);
-      } else if (data.linked || data.session) finish();
-      else setError('Unable to confirm sign-in. Send /login in the bot.');
+      } else if (data.linked && data.receipt) {
+        setSignedIn(true);
+        setReceipt(data.receipt);
+        setStatusToken(data.statusToken || '');
+      } else if (data.linked || data.session) {
+        finish();
+      } else {
+        setError('Unable to confirm sign-in. Send /login in the bot.');
+      }
     }).catch(err => {
       if (active) setError(err.status >= 500 ? 'HR System is temporarily unavailable. Please try again.'
         : err.message || 'Unable to verify this Telegram session.');
@@ -152,6 +264,17 @@ export default function TelegramMiniAppPage() {
   }, [attempt, finish]);
 
   if (account && !signedIn) return <EmployeeSignIn account={account} demo={demo} onSignedIn={finish} />;
+  if (signedIn && receipt) {
+    return (
+      <AttendanceReceiptView
+        receipt={receipt}
+        statusToken={statusToken}
+        onRefresh={refreshReceipt}
+        refreshing={refreshing}
+        statusError={statusError}
+      />
+    );
+  }
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-[#efe6dd] p-4 text-[#3d2b1f]">

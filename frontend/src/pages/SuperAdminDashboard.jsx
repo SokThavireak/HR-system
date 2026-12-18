@@ -1,4 +1,5 @@
 import CorrectionPanel from "./CorrectionPanel";
+import WorksiteExceptionsPanel from "./WorksiteExceptionsPanel";
 import WorksiteMapPicker from "../components/WorksiteMapPicker";
 import React, { useEffect, useState, useCallback } from 'react';
 import { superAdminService } from '../services/superAdminService';
@@ -291,6 +292,7 @@ export default function SuperAdminDashboard({ user, onLogout }) {
         </div>
 
         <div className="rounded-2xl p-6 shadow-md" style={{ background: '#fffbf7' }}>
+          <WorksiteExceptionsPanel superAdmin />
           <CorrectionPanel review readOnly={isReadOnly} />
           <h2 className="mb-3 mt-6 text-lg font-bold">Site assignments ({unassigned.length})</h2>
           {unassigned.length === 0 ? (

@@ -40,6 +40,7 @@ public class TelegramChatService {
     private final UserRepository users;
     private final AttendanceRepository records;
     private final AttendanceService attendance;
+    private final AttendanceReceiptService receiptService;
     private final TelegramService telegram;
     private final Clock clock;
 
@@ -48,7 +49,7 @@ public class TelegramChatService {
     }
 
     public static Reply welcome(String name) {
-        return new Reply("Welcome, " + name + "!\n/checkin · /checkout · /history\n"
+        return new Reply("Welcome, " + name + "!\n/checkin · /checkout · /status · /history\n"
             + "/gps to check your location · /logout to disconnect", MENU);
     }
 
@@ -88,6 +89,7 @@ public class TelegramChatService {
             case "/start", "/login", "log in", "/help" -> welcome(user.getFirstName());
             case "/checkin", "check in" -> prompt(link, true, date);
             case "/checkout", "check out" -> prompt(link, false, date);
+            case "/status", "status", "attendance status" -> statusReceipt(user);
             case "/cancel", "cancel" -> new Reply("Location request cancelled." + stopReminder, MENU);
             case "/gps", "phone gps", "check location" -> {
                 if (!fresh(date)) yield expired();
@@ -100,11 +102,32 @@ public class TelegramChatService {
         };
     }
 
+    private Reply statusReceipt(User user) {
+        var r = receiptService.getReceipt(user);
+        if ("NO_HISTORY".equals(r.getState())) {
+            return new Reply("Attendance status: No history yet.\n" + r.getMessage(), MENU);
+        }
+        String label = "CHECKED_IN".equals(r.getState()) ? "Checked in (open shift)" : "Checked out";
+        String site = r.getWorksite() != null ? r.getWorksite() : "—";
+        String when = time(r.getRecordedAt());
+        String tz = r.getWorksiteTimezone() != null ? " (" + r.getWorksiteTimezone() + ")" : "";
+        StringBuilder sb = new StringBuilder();
+        sb.append("Attendance status: ").append(label)
+          .append("\nWorkday: ").append(r.getWorkday())
+          .append("\nRecorded: ").append(when).append(tz)
+          .append("\nWorksite: ").append(site);
+        if (r.isOverdue()) {
+            sb.append("\nNote: This open shift is past its scheduled checkout cutoff.");
+        }
+        return new Reply(sb.toString(), MENU);
+    }
+
     private Reply prompt(TelegramAccountLink link, boolean in, long date) {
         User user = link.getUser();
         if (user.getWorksite() == null || !Boolean.TRUE.equals(user.getWorksite().getActive()))
             return new Reply("Ask HR to assign you an active worksite before recording attendance.", MENU);
-        Attendance today = attendance.findByUserAndDate(user.getId(), LocalDate.now());
+        Attendance open = attendance.findOpenShift(user.getId()).orElse(null);
+        Attendance today = open != null ? open : attendance.findByUserAndDate(user.getId(), attendance.currentDateFor(user));
         if (today != null && today.getClockOutTime() != null)
             return new Reply("Already checked out today at " + time(today.getClockOutTime()) + ".", MENU);
         if (in && today != null && today.getClockInTime() != null)

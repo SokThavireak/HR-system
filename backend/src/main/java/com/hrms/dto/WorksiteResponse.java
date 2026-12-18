@@ -16,6 +16,7 @@ public class WorksiteResponse {
     private Double latitude;
     private Double longitude;
     private Double geofenceRadiusMeters;
+    private String timezone;
     private Boolean active;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
@@ -30,6 +31,7 @@ public class WorksiteResponse {
             .latitude(site.getLatitude())
             .longitude(site.getLongitude())
             .geofenceRadiusMeters(site.getGeofenceRadiusMeters())
+            .timezone(site.getTimezone())
             .active(site.getActive())
             .createdAt(site.getCreatedAt())
             .updatedAt(site.getUpdatedAt())

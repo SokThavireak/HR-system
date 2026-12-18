@@ -31,9 +31,23 @@ public class Worksite {
     @Builder.Default
     private Double geofenceRadiusMeters = 100.0;
 
+    @Column(nullable = false, length = 64)
+    @Builder.Default
+    private String timezone = "Asia/Phnom_Penh";
+
     @Column(nullable = false)
     @Builder.Default
     private Boolean active = true;
+
+    public java.time.ZoneId resolvedZoneId() {
+        try {
+            return timezone != null && !timezone.isBlank()
+                ? java.time.ZoneId.of(timezone.trim())
+                : java.time.ZoneId.of("Asia/Phnom_Penh");
+        } catch (Exception ex) {
+            return java.time.ZoneId.of("Asia/Phnom_Penh");
+        }
+    }
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;

@@ -38,4 +38,17 @@ public class EmployeeTelegramController {
         telegramService.unlinkTelegram(currentUser(ud).getId());
         return ResponseEntity.ok(Map.of("linked", false, "message", "Telegram account unlinked"));
     }
+
+    public record PreferenceRequest(Boolean remindersEnabled) {}
+
+    @PutMapping("/preferences")
+    public ResponseEntity<Map<String, Object>> updatePreferences(
+            @AuthenticationPrincipal UserDetails ud,
+            @RequestBody PreferenceRequest req) {
+        boolean enabled = req != null && Boolean.TRUE.equals(req.remindersEnabled());
+        User user = currentUser(ud);
+        user.setTelegramRemindersEnabled(enabled);
+        userRepo.save(user);
+        return ResponseEntity.ok(Map.of("remindersEnabled", enabled));
+    }
 }

@@ -62,6 +62,7 @@ public class TelegramService {
     private final TelegramInitDataValidator initDataValidator;
     private final AuthenticationManager authentication;
     private final TelegramLoginLimiter loginLimiter;
+    private final AttendanceReceiptService receiptService;
 
     @Transactional
     public Map<String, Object> generateLinkToken(Long userId) {
@@ -187,6 +188,10 @@ public class TelegramService {
     public Map<String, Object> getLinkStatus(Long userId) {
         Map<String, Object> status = new LinkedHashMap<>();
         status.put("botUsername", telegramProperties.getBotUsername());
+        boolean remindersEnabled = userRepo.findById(userId)
+            .map(u -> Boolean.TRUE.equals(u.getTelegramRemindersEnabled()))
+            .orElse(true);
+        status.put("remindersEnabled", remindersEnabled);
         linkRepo.findByUserIdAndActiveTrue(userId).ifPresentOrElse(link -> {
             status.put("linked", true);
             status.put("telegramUsername", link.getTelegramUsername());
@@ -225,8 +230,32 @@ public class TelegramService {
         requireEmployee(link.getUser());
         if (verified.issuedAt() < link.getLinkedAt().getEpochSecond())
             throw new BadCredentialsException("Reopen the Mini App to sign in");
-        consumeProof(proof, link);
-        return Map.of("linked", true);
+        String statusToken = generateSessionToken();
+        consumeProof(proof, statusToken, link);
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("linked", true);
+        response.put("statusToken", statusToken);
+        response.put("receipt", receiptService.getReceipt(link.getUser()));
+        return response;
+    }
+
+    @Transactional(readOnly = true)
+    public com.hrms.dto.AttendanceReceiptResponse getMiniAppStatus(String statusToken) {
+        requireConfigured();
+        if (!StringUtils.hasText(statusToken)) {
+            throw new BadCredentialsException("Missing Telegram status session token");
+        }
+        String hash = sha256Hex(statusToken.trim());
+        var session = sessions.findBySessionHash(hash)
+            .orElseThrow(() -> new BadCredentialsException("Invalid or expired Telegram status session"));
+        if (session.getExpiresAt() == null || !Instant.now().isBefore(session.getExpiresAt())) {
+            throw new BadCredentialsException("Telegram status session expired. Reopen the Mini App.");
+        }
+        TelegramAccountLink link = linkRepo.findByUserIdAndActiveTrue(session.getUserId())
+            .filter(l -> l.getId().equals(session.getLinkId()))
+            .orElseThrow(() -> new AccessDeniedException("Telegram link is no longer active"));
+        requireEmployee(link.getUser());
+        return receiptService.getReceipt(link.getUser());
     }
 
     public record LoginResult(long telegramId, String firstName) {}
@@ -286,11 +315,22 @@ public class TelegramService {
         return proof;
     }
 
-    // Keep a replay marker in the existing table. No bearer credential leaves the server.
+    private String generateSessionToken() {
+        byte[] rawBytes = new byte[24];
+        SECURE_RANDOM.nextBytes(rawBytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(rawBytes);
+    }
+
+    // Keep a replay marker in the existing table. No bearer credential leaves the server on login.
     private void consumeProof(String proof, TelegramAccountLink link) {
+        consumeProof(proof, null, link);
+    }
+
+    private void consumeProof(String proof, String statusToken, TelegramAccountLink link) {
         Instant expires = Instant.now().plusSeconds(telegramProperties.getInitDataMaxAgeSeconds());
+        String sessionHash = StringUtils.hasText(statusToken) ? sha256Hex(statusToken) : sha256Hex("login:" + proof);
         sessions.saveAndFlush(new com.hrms.entity.TelegramSession(
-            proof, sha256Hex("login:" + proof), link, expires));
+            proof, sessionHash, link, expires));
     }
 
     public boolean verifyWebhookSecret(String headerSecret) {

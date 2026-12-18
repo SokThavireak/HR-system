@@ -47,6 +47,10 @@ public class User {
     @Builder.Default
     private Boolean active = true;
 
+    @Column(nullable = false)
+    @Builder.Default
+    private Boolean telegramRemindersEnabled = true;
+
     // ── Leave Balances ──
     @Builder.Default
     private Integer ilLeaveEntitlement = 18;

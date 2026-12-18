@@ -6,6 +6,10 @@ export const employeeService = {
   clockOut: (data) => api.post('/employee/attendance/clock-out', data),
   getMyAttendance: (from, to) => api.get('/employee/attendance', { params: { from, to } }),
   getToday: () => api.get('/employee/attendance/today'),
+  getAttendanceStatus: () => api.get('/employee/attendance/status'),
+  getMySchedules: () => api.get('/employee/attendance/schedules'),
+  getMyCorrections: () => api.get('/employee/attendance/corrections'),
+  submitCorrection: (data) => api.post('/employee/attendance/corrections', data),
 
   // Leaves
   getMyLeaves: () => api.get('/employee/leaves'),
@@ -20,8 +24,10 @@ export const employeeService = {
   getProfile: () => api.get('/employee/profile'),
   updateProfile: (data) => api.put('/employee/profile', data),
 
-  // Telegram linking (M3)
+  // Telegram linking & preferences (M3 / F5)
   getTelegramStatus: () => api.get('/employee/telegram/status'),
   createTelegramLinkToken: () => api.post('/employee/telegram/link-token'),
   unlinkTelegram: () => api.delete('/employee/telegram/link'),
+  updateTelegramPreferences: (remindersEnabled) =>
+    api.put('/employee/telegram/preferences', { remindersEnabled }),
 };

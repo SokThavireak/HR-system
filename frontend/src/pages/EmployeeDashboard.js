@@ -1,4 +1,5 @@
 import TelegramSettings from "./TelegramSettings";
+import EmployeeCorrectionPanel from "./EmployeeCorrectionPanel";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { employeeService as liveEmployeeService } from "../services/employeeService";
 import { createEmployeeDemo } from "./clientDemo";
@@ -91,6 +92,9 @@ const EmployeeDashboard = ({ user, onLogout, demo = false }) => {
   const navItemRefs = useRef([]);
   const navRef = useRef(null);
   const [todayRecord, setTodayRecord] = useState(null);
+  const [receipt, setReceipt] = useState(null);
+  const [uncertainPunch, setUncertainPunch] = useState(false);
+  const [checkingStatus, setCheckingStatus] = useState(false);
   const [summary, setSummary] = useState(null);
   const [leaves, setLeaves] = useState([]);
   const [paySlips, setPaySlips] = useState([]);
@@ -162,8 +166,12 @@ const EmployeeDashboard = ({ user, onLogout, demo = false }) => {
         employeeService.getMyLeaves().catch(() => null),
         employeeService.getPaySlips().catch(() => null),
         employeeService.getPerformance().catch(() => null),
+        typeof employeeService.getAttendanceStatus === "function"
+          ? employeeService.getAttendanceStatus().catch(() => null)
+          : Promise.resolve(null),
       ]);
       if (results[0].status === "fulfilled" && results[0].value) setTodayRecord(results[0].value.data);
+      if (results[5].status === "fulfilled" && results[5].value) setReceipt(results[5].value.data);
       if (results[1].status === "fulfilled" && results[1].value) setSummary(results[1].value.data);
       if (results[2].status === "fulfilled" && results[2].value) {
         const lvData = results[2].value.data;
@@ -187,33 +195,73 @@ const EmployeeDashboard = ({ user, onLogout, demo = false }) => {
   const [clockBusy, setClockBusy] = useState(false);
   const clockErrorId = useRef(null);
 
+  const checkStatusOnly = async () => {
+    if (checkingStatus || typeof employeeService.getAttendanceStatus !== "function") return;
+    setCheckingStatus(true);
+    try {
+      const { data } = await employeeService.getAttendanceStatus();
+      setReceipt(data);
+      setUncertainPunch(false);
+      if (data?.clockInTime || data?.clockOutTime) {
+        setTodayRecord((prev) => ({
+          ...(prev || {}),
+          id: data.attendanceId,
+          date: data.workday,
+          clockInTime: data.clockInTime,
+          clockOutTime: data.clockOutTime,
+          checkInWorksiteName: data.worksite,
+        }));
+      }
+      showToast(data?.message || "Attendance status refreshed.");
+    } catch (err) {
+      showToast(err.message || "Unable to confirm status right now.", "error");
+    } finally {
+      setCheckingStatus(false);
+    }
+  };
+
   const handleClock = async () => {
     if (clockBusy) return;
     if (clockErrorId.current !== null) {
       removeToast(clockErrorId.current);
       clockErrorId.current = null;
     }
+    setUncertainPunch(false);
     setClockBusy(true);
     try {
       const locationPayload = demo ? null : await captureFreshLocation();
       if (!todayRecord?.clockInTime) {
         const { data } = await employeeService.clockIn(locationPayload);
         setTodayRecord(data);
+        if (typeof employeeService.getAttendanceStatus === "function") {
+          employeeService.getAttendanceStatus().then(res => setReceipt(res.data)).catch(() => { });
+        }
         showToast(`Clocked in at ${data.checkInWorksiteName || "worksite"} (${data.checkInDistanceMeters ?? 0} m)!`);
         employeeService.getDashboardSummary().then(res => setSummary(res.data)).catch(() => { });
       } else if (!todayRecord?.clockOutTime) {
         const { data } = await employeeService.clockOut(locationPayload);
         setTodayRecord(data);
+        if (typeof employeeService.getAttendanceStatus === "function") {
+          employeeService.getAttendanceStatus().then(res => setReceipt(res.data)).catch(() => { });
+        }
         showToast(`Clocked out at ${data.checkOutWorksiteName || "worksite"} (${data.checkOutDistanceMeters ?? 0} m)!`);
         employeeService.getDashboardSummary().then(res => setSummary(res.data)).catch(() => { });
       }
     } catch (err) {
+      const isLocationClientErr = err.code === "POOR_ACCURACY" || err.code === "PERMISSION_DENIED"
+        || err.code === "POSITION_UNAVAILABLE" || err.code === "TIMEOUT" || err.code === "UNSUPPORTED";
+      const isUncertainDelivery = !isLocationClientErr && (!err.status || err.status >= 500 || err.code === "ECONNABORTED");
+      if (isUncertainDelivery) {
+        setUncertainPunch(true);
+      }
       const message = err.code === "POOR_ACCURACY" ? (
         <>
           <strong className="mb-1 block font-semibold">Low GPS accuracy</strong>
           {err.message}
         </>
-      ) : err.message || "Location verification or attendance action failed";
+      ) : isUncertainDelivery
+        ? "Unable to confirm whether your punch was saved. Tap Check status to verify without resending."
+        : err.message || "Location verification or attendance action failed";
       clockErrorId.current = showToast(message, "error", 6000);
     } finally {
       setClockBusy(false);
@@ -485,6 +533,22 @@ const EmployeeDashboard = ({ user, onLogout, demo = false }) => {
                         {todayRecord?.clockInTime ? `In: ${new Date(todayRecord.clockInTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Not clocked in yet"}
                         {todayRecord?.clockOutTime ? ` · Out: ${new Date(todayRecord.clockOutTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}
                       </p>
+                      {receipt && (
+                        <p className="mt-1 text-xs text-white/80">
+                          {receipt.state === "NO_HISTORY"
+                            ? receipt.message
+                            : `Receipt: ${receipt.state === "CHECKED_IN" ? "Open shift" : "Checked out"} · Workday ${receipt.workday} · ${receipt.worksite || "Assigned site"}`}
+                        </p>
+                      )}
+                      {uncertainPunch && (
+                        <div role="alert" className="mt-4 flex flex-wrap items-center justify-center gap-3 rounded-xl bg-white/15 px-4 py-2.5 text-xs text-white">
+                          <span>Unable to confirm — check saved status without resending.</span>
+                          <button type="button" onClick={checkStatusOnly} disabled={checkingStatus}
+                            className="rounded-lg bg-white px-3 py-1 font-semibold text-[#9a0002] disabled:opacity-60">
+                            {checkingStatus ? "Checking…" : "Check status"}
+                          </button>
+                        </div>
+                      )}
                     </CardContent>
                   </Card>
                 </StaggerItem>
@@ -628,7 +692,10 @@ const EmployeeDashboard = ({ user, onLogout, demo = false }) => {
                 ['16 Dec 2026', '08:57', '17:36'], ['15 Dec 2026', '09:19', '17:52'],
               ]]} />
             ) : (
-              <AttendancePage showSidebar={false} user={user} />
+              <div>
+                <EmployeeCorrectionPanel demo={demo} />
+                <AttendancePage showSidebar={false} user={user} />
+              </div>
             ))}
 
             {/* ═══ LEAVES TAB ═══ */}

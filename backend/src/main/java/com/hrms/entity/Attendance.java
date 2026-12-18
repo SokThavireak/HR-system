@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -65,8 +66,36 @@ public class Attendance {
     @Column(length = 32)
     private String source;
 
+    // Schedule snapshot & UTC instants for overnight shifts, overdue cutoff, and reminders (F4 / F2 / F5)
+    private Long scheduleId;
+    private Instant scheduledStartAt;
+    private Instant scheduledEndAt;
+    private Integer graceMinutes;
+
+    @Column(length = 64)
+    private String worksiteTimezone;
+
+    private Instant clockInAt;
+    private Instant clockOutAt;
+
     @Version
     private Long version;
+
+    public Instant overdueCutoffAt() {
+        if (scheduledEndAt == null) {
+            return null;
+        }
+        int grace = graceMinutes != null ? graceMinutes : com.hrms.config.AppAttendanceProperties.DEFAULT_GRACE_MINUTES;
+        return scheduledEndAt.plusSeconds(grace * 60L);
+    }
+
+    public boolean isOverdueAt(Instant now) {
+        if (now == null || clockInTime == null || clockOutTime != null) {
+            return false;
+        }
+        Instant cutoff = overdueCutoffAt();
+        return cutoff != null && now.isAfter(cutoff);
+    }
 
     public enum AttendanceStatus {
         PRESENT, ABSENT, LATE, HALF_DAY, ON_LEAVE

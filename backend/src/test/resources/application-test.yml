@@ -19,6 +19,9 @@ app:
     webhook-secret: test-ephemeral-webhook-secret-001
     link-ttl-seconds: 300
     init-data-max-age-seconds: 300
+  attendance:
+    reminders:
+      enabled: false
   demo-seed:
     enabled: false
     reset-db: false

@@ -75,11 +75,13 @@ public class SuperAdminController {
             throw new IllegalArgumentException("geofenceRadiusMeters must be 100 metres");
         }
 
+        String tz = resolveAndValidateTimezone(req.getTimezone());
         Worksite site = Worksite.builder()
             .name(cleanName)
             .latitude(req.getLatitude())
             .longitude(req.getLongitude())
             .geofenceRadiusMeters(radius)
+            .timezone(tz)
             .active(true)
             .build();
         Worksite saved = worksiteRepo.save(site);
@@ -111,6 +113,9 @@ public class SuperAdminController {
                 throw new IllegalArgumentException("geofenceRadiusMeters must be 100 metres");
             }
             site.setGeofenceRadiusMeters(radius);
+        }
+        if (StringUtils.hasText(req.getTimezone())) {
+            site.setTimezone(resolveAndValidateTimezone(req.getTimezone()));
         }
         if (req.getActive() != null) {
             site.setActive(req.getActive());
@@ -238,12 +243,24 @@ public class SuperAdminController {
         }
     }
 
+    private String resolveAndValidateTimezone(String timezone) {
+        if (!StringUtils.hasText(timezone)) {
+            return com.hrms.config.AppAttendanceProperties.DEFAULT_TIMEZONE;
+        }
+        try {
+            return java.time.ZoneId.of(timezone.trim()).getId();
+        } catch (Exception ex) {
+            throw new IllegalArgumentException("Invalid IANA worksite timezone: " + timezone);
+        }
+    }
+
     @Data
     public static class WorksiteRequest {
         private String name;
         private Double latitude;
         private Double longitude;
         private Double geofenceRadiusMeters;
+        private String timezone;
         private Boolean active;
     }
 

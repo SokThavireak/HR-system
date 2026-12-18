@@ -3,6 +3,7 @@ package com.hrms.dto;
 import com.hrms.entity.Attendance;
 import lombok.*;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -30,8 +31,19 @@ public class AttendanceResponse {
     private String checkOutWorksiteName;
     private Double checkOutDistanceMeters;
     private String source;
+    private Long scheduleId;
+    private Instant scheduledStartAt;
+    private Instant scheduledEndAt;
+    private Integer graceMinutes;
+    private String worksiteTimezone;
+    private Boolean overdue;
+    private String correctionStatus;
 
     public static AttendanceResponse from(Attendance a) {
+        return from(a, Instant.now(), null);
+    }
+
+    public static AttendanceResponse from(Attendance a, Instant now, String correctionStatus) {
         if (a == null) {
             return null;
         }
@@ -54,6 +66,13 @@ public class AttendanceResponse {
             .checkOutWorksiteName(a.getCheckOutWorksiteName())
             .checkOutDistanceMeters(a.getCheckOutDistanceMeters())
             .source(a.getSource())
+            .scheduleId(a.getScheduleId())
+            .scheduledStartAt(a.getScheduledStartAt())
+            .scheduledEndAt(a.getScheduledEndAt())
+            .graceMinutes(a.getGraceMinutes())
+            .worksiteTimezone(a.getWorksiteTimezone())
+            .overdue(a.isOverdueAt(now))
+            .correctionStatus(correctionStatus)
             .build();
     }
 }
