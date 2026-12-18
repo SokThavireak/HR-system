@@ -30,7 +30,9 @@ export function captureFreshLocation({ timeoutMs = 15000 } = {}) {
         }
         if (!Number.isFinite(accuracy) || accuracy < 0 || accuracy > 100) {
           const err = new Error(
-            `Location accuracy is too poor (${Math.round(accuracy || 0)} m; max 100 m). Move to an area with clearer GPS signal and tap Retry.`
+            Number.isFinite(accuracy) && accuracy > 100
+              ? `${Math.ceil(accuracy)}\u00a0m exceeds the 100\u00a0m limit. Try again outdoors.`
+              : 'Your phone could not measure accuracy. Move outdoors and try again.'
           );
           err.code = 'POOR_ACCURACY';
           reject(err);

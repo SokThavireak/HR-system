@@ -185,9 +185,14 @@ const EmployeeDashboard = ({ user, onLogout, demo = false }) => {
   useEffect(() => { loadData(); }, [loadData]);
 
   const [clockBusy, setClockBusy] = useState(false);
+  const clockErrorId = useRef(null);
 
   const handleClock = async () => {
     if (clockBusy) return;
+    if (clockErrorId.current !== null) {
+      removeToast(clockErrorId.current);
+      clockErrorId.current = null;
+    }
     setClockBusy(true);
     try {
       const locationPayload = demo ? null : await captureFreshLocation();
@@ -203,7 +208,13 @@ const EmployeeDashboard = ({ user, onLogout, demo = false }) => {
         employeeService.getDashboardSummary().then(res => setSummary(res.data)).catch(() => { });
       }
     } catch (err) {
-      showToast(err.message || "Location verification or attendance action failed", "error");
+      const message = err.code === "POOR_ACCURACY" ? (
+        <>
+          <strong className="mb-1 block font-semibold">Low GPS accuracy</strong>
+          {err.message}
+        </>
+      ) : err.message || "Location verification or attendance action failed";
+      clockErrorId.current = showToast(message, "error", 6000);
     } finally {
       setClockBusy(false);
     }

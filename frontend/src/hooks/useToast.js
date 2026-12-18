@@ -9,6 +9,7 @@ export function useToast() {
     const id = ++toastId;
     setToasts((prev) => [...prev, { id, message, type }]);
     setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), duration);
+    return id;
   }, []);
 
   const removeToast = useCallback((id) => {
