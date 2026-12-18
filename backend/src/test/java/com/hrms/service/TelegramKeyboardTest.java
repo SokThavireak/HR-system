@@ -23,6 +23,9 @@ class TelegramKeyboardTest {
         config.setMiniAppUrl("https://example.test//telegram");
         ObjectMapper json = new ObjectMapper();
         var bot = new TelegramBotApiClient(config, json);
+        var live = json.valueToTree(bot.keyboard(Keyboard.LIVE));
+        assertThat(live.toString()).doesNotContain("request_location", "web_app");
+        assertThat(live.at("/keyboard/0/0/text").asText()).isEqualTo("Cancel");
         var prompt = json.valueToTree(bot.keyboard(Keyboard.LOCATION));
         assertThat(prompt.at("/keyboard/0/0/request_location").asBoolean()).isTrue();
         assertThat(prompt.at("/keyboard/1/0/text").asText()).isEqualTo("Cancel");

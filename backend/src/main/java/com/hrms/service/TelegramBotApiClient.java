@@ -44,8 +44,10 @@ public class TelegramBotApiClient {
             case MENU -> Map.of("resize_keyboard", true, "keyboard", List.of(
                 List.of(button("Check in"), button("Check out")),
                 List.of(button("History"), button("Check location")), List.of(button("Log out"))));
+            // Telegram's request_location sends a single point. Keep it exclusive to /gps.
+            case LIVE -> Map.of("resize_keyboard", true, "keyboard", List.of(List.of(button("Cancel"))));
             case LOCATION -> Map.of("resize_keyboard", true, "one_time_keyboard", true, "keyboard", List.of(
-                List.of(Map.of("text", "Share location", "request_location", true)),
+                List.of(Map.of("text", "Send current location", "request_location", true)),
                 List.of(button("Cancel"))));
             case LOGIN -> Map.of("inline_keyboard", List.of(List.of(Map.of(
                 "text", "Sign in", "web_app", Map.of("url",

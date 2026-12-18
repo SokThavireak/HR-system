@@ -65,7 +65,7 @@ $webhookUrl = "$baseUrl/api/v1/telegram/webhook"
 $webhookBody = @{
     url                  = $webhookUrl
     secret_token         = $webhookSecret
-    allowed_updates      = @("message")
+    allowed_updates      = @("message", "edited_message")
     drop_pending_updates = $false
 } | ConvertTo-Json -Compress
 
@@ -88,7 +88,10 @@ try {
 
     $info = Invoke-RestMethod -Method Get -Uri "https://api.telegram.org/bot$botToken/getWebhookInfo"
     if (!$info.ok -or $info.result.url -ne $webhookUrl) { throw "Verification failed" }
-    Write-Output "Webhook URL verified."
+    foreach ($kind in @('message','edited_message')) {
+        if ($info.result.allowed_updates -notcontains $kind) { throw "Missing Telegram update type" }
+    }
+    Write-Output "Webhook URL and Live Location updates verified."
 } catch {
     throw "Telegram setup failed at $operation. Check the test bot configuration privately."
 }

@@ -115,15 +115,24 @@ class M3TelegramIntegrationTest {
     }
 
     private Reply chat(int id, Map<String, ?> content) throws Exception {
+        return update("message", id, content);
+    }
+
+    private Reply edit(int id, Map<String, ?> content) throws Exception {
+        return update("edited_message", id, content);
+    }
+
+    private Reply update(String type, int id, Map<String, ?> content) throws Exception {
         clearInvocations(bot);
         var message = new HashMap<String, Object>(Map.of(
             "message_id", id, "date", Instant.now().getEpochSecond(),
             "chat", Map.of("type", "private", "id", 777001L), "from", Map.of("id", 777001L)));
+        if (type.equals("edited_message")) message.put("edit_date", Instant.now().getEpochSecond());
         message.putAll(content);
         mockMvc.perform(post("/api/v1/telegram/webhook")
                 .header("X-Telegram-Bot-Api-Secret-Token", TEST_WEBHOOK_SECRET)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Map.of("message", message))))
+                .content(objectMapper.writeValueAsString(Map.of(type, message))))
             .andExpect(status().isOk());
         ArgumentCaptor<Reply> reply = ArgumentCaptor.forClass(Reply.class);
         verify(bot, atMostOnce()).sendPrivateReply(eq(777001L), reply.capture());
@@ -161,10 +170,12 @@ class M3TelegramIntegrationTest {
         assertThat(chat(1, Map.of("text", "/gps")).keyboard()).isEqualTo(Keyboard.LOCATION);
         assertThat(chat(2, point).text()).contains("Within range");
         assertThat(attendanceRepo.count()).isZero();
-        assertThat(chat(3, Map.of("text", "Check in")).keyboard()).isEqualTo(Keyboard.LOCATION);
-        assertThat(chat(4, point).text()).contains("Checked in");
-        assertThat(chat(5, Map.of("text", "Check out")).keyboard()).isEqualTo(Keyboard.LOCATION);
-        assertThat(chat(6, point).text()).contains("Checked out");
+        assertThat(chat(3, Map.of("text", "Check in")).keyboard()).isEqualTo(Keyboard.LIVE);
+        var live = Map.of("location", Map.of("latitude", site.getLatitude(),
+            "longitude", site.getLongitude(), "horizontal_accuracy", 7, "live_period", 900));
+        assertThat(chat(4, live).text()).contains("Checked in");
+        assertThat(chat(5, Map.of("text", "Check out")).keyboard()).isEqualTo(Keyboard.LIVE);
+        assertThat(chat(6, live).text()).contains("Checked out");
         assertThat(attendanceRepo.count()).isEqualTo(1);
         String other = buildSignedInitData(780002L, "other", Instant.now().getEpochSecond(), TEST_BOT_TOKEN);
         miniLogin(other, lina.getEmail(), "LinaPass#2026!").andExpect(status().isConflict());
@@ -196,15 +207,15 @@ class M3TelegramIntegrationTest {
         linkChat();
         assertThat(chat(3, Map.of("text", "/start")).text()).contains("Lina");
         assertThat(chat(4, Map.of("text", "/checkout")).text()).contains("Check in first");
-        assertThat(chat(5, Map.of("text", "/checkin")).keyboard()).isEqualTo(Keyboard.LOCATION);
+        assertThat(chat(5, Map.of("text", "/checkin")).keyboard()).isEqualTo(Keyboard.LIVE);
         var point = Map.of("location", Map.of("latitude", site.getLatitude(),
-            "longitude", site.getLongitude(), "horizontal_accuracy", 8));
+            "longitude", site.getLongitude(), "horizontal_accuracy", 8, "live_period", 900));
         assertThat(chat(6, point).text()).contains("Checked in");
         assertThat(chat(6, point)).isNull();
         assertThat(chat(7, point).text()).contains("No current request");
-        assertThat(chat(8, Map.of("text", "Check out")).keyboard()).isEqualTo(Keyboard.LOCATION);
+        assertThat(chat(8, Map.of("text", "Check out")).keyboard()).isEqualTo(Keyboard.LIVE);
         assertThat(chat(9, Map.of("location", Map.of("latitude", 0, "longitude", 0,
-            "horizontal_accuracy", 5))).text()).contains("100 m");
+            "horizontal_accuracy", 5, "live_period", 900))).text()).contains("100 m");
         assertThat(attendanceRepo.findAll().get(0).getClockOutTime()).isNull();
         chat(10, Map.of("text", "/checkout"));
         assertThat(chat(11, point).text()).contains("Checked out");
@@ -219,6 +230,63 @@ class M3TelegramIntegrationTest {
     }
 
     @Test
+    void onlyNewLiveSharesCanRecordAttendanceAndOnlyOnce() throws Exception {
+        linkChat();
+        var pin = Map.of("location", Map.of("latitude", site.getLatitude(), "longitude", site.getLongitude(),
+            "horizontal_accuracy", 4));
+        var live = Map.of("location", Map.of("latitude", site.getLatitude(), "longitude", site.getLongitude(),
+            "horizontal_accuracy", 4, "live_period", 900));
+        var initial = Map.of("location", Map.of("latitude", site.getLatitude(), "longitude", site.getLongitude(),
+            "live_period", 900));
+        assertThat(chat(3, Map.of("text", "Check in")).text()).contains("Share Live Location", "60 seconds");
+        assertThat(chat(4, pin).text()).contains("requires Live Location");
+        assertThat(edit(4, live)).isNull();
+        assertThat(chat(5, Map.of("location", Map.of("latitude", site.getLatitude(), "longitude", site.getLongitude(),
+            "live_period", 59, "horizontal_accuracy", 5))).keyboard()).isEqualTo(Keyboard.LIVE);
+        assertThat(chat(6, initial).text()).contains("Waiting for GPS accuracy");
+        assertThat(edit(6, initial)).isNull();
+        assertThat(edit(5, live)).isNull();
+        assertThat(edit(6, Map.of("text", "/logout"))).isNull();
+        assertThat(attendanceRepo.count()).isZero();
+        assertThat(edit(6, live).text()).contains("Checked in", "Stop Sharing");
+        assertThat(edit(6, live)).isNull();
+        assertThat(chat(7, Map.of("text", "Check out")).keyboard()).isEqualTo(Keyboard.LIVE);
+        assertThat(edit(6, live)).isNull();
+        assertThat(chat(8, pin).text()).contains("requires Live Location");
+        assertThat(attendanceRepo.findAll().get(0).getClockOutTime()).isNull();
+        assertThat(chat(9, initial).keyboard()).isEqualTo(Keyboard.LIVE);
+        assertThat(edit(9, live).text()).contains("Checked out", "Stop Sharing");
+        assertThat(edit(9, live)).isNull();
+        assertThat(attendanceRepo.count()).isOne();
+    }
+
+    @Test
+    void stoppingCancellingAndTimingOutPreventDelayedLiveUpdates() throws Exception {
+        linkChat();
+        var initial = Map.of("location", Map.of("latitude", site.getLatitude(), "longitude", site.getLongitude(),
+            "live_period", 900));
+        var live = Map.of("location", Map.of("latitude", site.getLatitude(), "longitude", site.getLongitude(),
+            "horizontal_accuracy", 4, "live_period", 900));
+        chat(3, Map.of("text", "/checkin"));
+        chat(4, initial);
+        assertThat(edit(4, Map.of("location", Map.of("latitude", site.getLatitude(),
+            "longitude", site.getLongitude(), "horizontal_accuracy", 4))).text()).contains("stopped");
+        assertThat(edit(4, live)).isNull();
+        chat(5, Map.of("text", "/checkin"));
+        chat(6, initial);
+        assertThat(chat(7, Map.of("text", "/cancel")).text()).contains("Stop Sharing");
+        assertThat(edit(6, live)).isNull();
+        chat(8, Map.of("text", "/checkin"));
+        chat(9, initial);
+        var link = tgLinkRepo.findByUserId(lina.getId()).orElseThrow();
+        link.setLocationRequestedAt(Instant.now().minusSeconds(61));
+        tgLinkRepo.save(link);
+        assertThat(edit(9, live).text()).contains("expired");
+        assertThat(edit(9, live)).isNull();
+        assertThat(attendanceRepo.count()).isZero();
+    }
+
+    @Test
     void rejectUnsafeLocationsAndProtectHistory() throws Exception {
         linkChat();
         var point = Map.of("latitude", site.getLatitude(), "longitude", site.getLongitude(), "horizontal_accuracy", 6);
@@ -230,7 +298,7 @@ class M3TelegramIntegrationTest {
         chat(5, Map.of("text", "/checkin"));
         assertThat(chat(6, Map.of("location", point, "forward_origin", Map.of("type", "user")))).isNull();
         assertThat(chat(7, Map.of("location", Map.of("latitude", site.getLatitude(),
-            "longitude", site.getLongitude()))).keyboard()).isEqualTo(Keyboard.LOCATION);
+            "longitude", site.getLongitude()))).keyboard()).isEqualTo(Keyboard.LIVE);
         chat(8, Map.of("text", "/checkin"));
         chat(9, Map.of("text", "/cancel"));
         assertThat(chat(10, Map.of("location", point)).text()).contains("No current request");
@@ -262,7 +330,8 @@ class M3TelegramIntegrationTest {
         ));
         Map<String, String> params = new TreeMap<>();
         params.put("auth_date", String.valueOf(authDateEpoch));
-        params.put("query_id", "AAEAAAEtest");
+        // Separate launches in the same second must not look like a replay of another test's proof.
+        params.put("query_id", java.util.UUID.randomUUID().toString());
         params.put("user", userJson);
 
         List<String> lines = new ArrayList<>();

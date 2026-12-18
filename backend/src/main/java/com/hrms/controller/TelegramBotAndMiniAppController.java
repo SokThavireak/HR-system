@@ -34,7 +34,11 @@ public class TelegramBotAndMiniAppController {
                 .body(Map.of("error", "Invalid Telegram webhook secret"));
         }
         var ignored = ResponseEntity.<Map<String, Object>>ok(Map.of("ok", true, "ignored", true));
-        JsonNode message = update.path("message");
+        boolean edited = update.has("edited_message");
+        JsonNode message = update.path(edited ? "edited_message" : "message");
+        // Edited text must never issue a command, log in, or create a location request.
+        if (edited && (!message.path("location").isObject() || message.has("text")
+                || !message.path("edit_date").isIntegralNumber())) return ignored;
         if (!message.hasNonNull("text") && !message.hasNonNull("location")) return ignored;
         String type = message.path("chat").path("type").asText();
         long sender = message.path("from").path("id").asLong();
@@ -66,7 +70,7 @@ public class TelegramBotAndMiniAppController {
         if (chatId != sender) return ignored;
         Reply reply;
         try {
-            reply = chat.handle(sender, message);
+            reply = chat.handle(sender, message, edited);
         } catch (AccessDeniedException denied) {
             reply = new Reply("An active employee account is required. Contact HR or use /logout.", Keyboard.REMOVE);
         } catch (IllegalArgumentException | IllegalStateException rejected) {
