@@ -28,6 +28,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [loadingPage, setLoadingPage] = useState(false);
   const [preview, setPreview] = useState(null);
+  const finishWelcome = useCallback(() => setLoadingPage(false), []);
 
   const handleLogout = useCallback(() => {
     clearSessionStorage();
@@ -88,7 +89,7 @@ export default function App() {
     </div>
   );
 
-  if (loadingPage) return <LoadingPage />;
+  if (loadingPage) return <LoadingPage onComplete={finishWelcome} />;
 
   if (!user && preview === 'employee-demo') return (
     <EmployeeDashboard demo user={exampleEmployee} onLogout={() => setPreview(null)} />
@@ -97,7 +98,10 @@ export default function App() {
 
   if (!user) return (
     <LoginPage
-      onPreview={setPreview}
+      onPreview={(destination) => {
+        setPreview(destination);
+        setLoadingPage(true);
+      }}
       onLogin={(data) => {
         const normalized = { ...data, roles: normalizeRoles(data?.roles) };
         setLoadingPage(true);
@@ -108,10 +112,7 @@ export default function App() {
           const isViewer = !isAdmin && normalized.roles.some(role => viewerRoles.includes(role));
           localStorage.setItem('hrms_role', isAdmin ? 'admin' : isViewer ? 'viewer' : 'employee');
         } catch (e) {}
-        setTimeout(() => {
-          setUser(normalized);
-          setLoadingPage(false);
-        }, 400);
+        setUser(normalized);
       }}
     />
   );

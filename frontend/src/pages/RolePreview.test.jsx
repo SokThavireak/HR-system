@@ -39,6 +39,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await act(async () => { root.unmount(); });
+  jest.useRealTimers();
   host.remove();
   localStorage.clear();
   delete global.IS_REACT_ACT_ENVIRONMENT;
@@ -47,9 +48,36 @@ afterEach(async () => {
 const button = name => [...host.querySelectorAll('button')].find(b => b.textContent.trim() === name);
 const click = name => act(async () => { button(name).click(); });
 
+async function signInThroughWelcome() {
+  const advance = ms => act(() => { jest.advanceTimersByTime(ms); });
+  await click('Sign in');
+  for (const [tag, text, delay] of [['h1', 'WELCOME', 120], ['h2', 'HR SYSTEM', 80]]) {
+    for (let count = 1; count <= text.length; count++) {
+      advance(delay);
+      expect(host.querySelector(tag).textContent.replace('|', '')).toBe(text.slice(0, count));
+    }
+  }
+  advance(999);
+  expect(host.querySelector('.welcome-title').textContent).toBe('WELCOME');
+  expect(host.querySelector('.system-title').textContent).toBe('HR SYSTEM');
+  await act(async () => { jest.advanceTimersByTime(1); });
+  expect(host.querySelector('.welcome-title')).toBeNull();
+}
+
+test('viewer sign-in holds the completed welcome for one second before opening the console', async () => {
+  jest.useFakeTimers();
+  authService.login.mockResolvedValueOnce({ data: { token: 'test' } });
+  authService.getCurrentUser.mockResolvedValueOnce({ data: { id: 1, roles: ['ROLE_SUPER_ADMIN_VIEWER'] } });
+  await act(async () => { root.render(<App />); });
+  await act(async () => { host.querySelector('[aria-label="Fill Super Admin Viewer login"]').click(); });
+  await signInThroughWelcome();
+  expect(host.textContent).toContain('Worksite & HR Provisioning');
+});
+
 test.each([
   ['Employee', 'employee@demo.example', 'TryStaff!26', 'Employee sandbox'],
 ])('public %s login fills both fields and never sends credentials to the API', async (label, email, password, text) => {
+  jest.useFakeTimers();
   await act(async () => { root.render(<App />); });
   expect(host.textContent).toContain(email);
   expect(host.textContent).toContain(password);
@@ -65,7 +93,7 @@ test.each([
   await click('Sign in');
   expect(host.textContent).toContain('Check the demo password');
   await act(async () => { fill(); });
-  await click('Sign in');
+  await signInThroughWelcome();
   expect(host.textContent).toContain(text);
   expect(authService.login).not.toHaveBeenCalled();
   expect(localStorage.length).toBe(0);

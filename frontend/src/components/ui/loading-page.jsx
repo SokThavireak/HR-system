@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { ShaderAnimation } from "./shader-animation";
 
-export default function LoadingPage() {
+export default function LoadingPage({ onComplete }) {
   const [welcomeIndex, setWelcomeIndex] = useState(0);
   const [systemIndex, setSystemIndex] = useState(0);
   const welcomeText = "WELCOME";
@@ -16,7 +16,10 @@ export default function LoadingPage() {
       const timer = setTimeout(() => setSystemIndex((i) => i + 1), 80);
       return () => clearTimeout(timer);
     }
-  }, [welcomeIndex, systemIndex]);
+    // Start the pause only once both lines have rendered, even on slower devices.
+    const timer = setTimeout(onComplete, 1000);
+    return () => clearTimeout(timer);
+  }, [welcomeIndex, systemIndex, onComplete]);
 
   const isTyping = welcomeIndex < welcomeText.length || systemIndex < systemText.length;
 
