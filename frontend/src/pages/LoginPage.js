@@ -305,12 +305,13 @@ export default function LoginPage({ onLogin, onPreview }) {
           </form>
 
           <StaggerItem>
-            <PreviewChoices onFill={demo => {
-              setEmail(demo.email);
-              setPassword(demo.password);
+            <PreviewChoices onFill={account => {
+              const employeeDemo = account.destination === "employee-demo";
+              setEmail(account.email);
+              setPassword(employeeDemo ? account.password : "");
               setShowPassword(false);
               setError("");
-              document.getElementById("email")?.focus();
+              document.getElementById(employeeDemo ? "email" : "password")?.focus();
             }} />
           </StaggerItem>
         </ScrollReveal>

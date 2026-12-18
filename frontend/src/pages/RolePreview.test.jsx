@@ -78,10 +78,30 @@ const signIn = async role => {
   await act(async () => { root.render(<App />); });
 };
 
-test('only the isolated employee demo is public', async () => {
+test.each([
+  ['Super Admin Viewer', 'super.viewer@example.test'],
+  ['HR Admin Viewer', 'hr.viewer@example.test'],
+])('%s shortcut clears a previous password and uses normal sign-in', async (label, email) => {
   await act(async () => { root.render(<App />); });
-  expect(host.textContent).not.toMatch(/viewer/i);
-  expect(host.querySelectorAll('[aria-label^="Fill "]')).toHaveLength(1);
+  expect(host.querySelectorAll('[aria-label^="Fill "]')).toHaveLength(3);
+  expect(host.querySelectorAll('section code')).toHaveLength(1);
+  await act(async () => { host.querySelector('[aria-label="Fill Employee login"]').click(); });
+  const password = host.querySelector('#password');
+  expect(password.value).not.toBe('');
+  await act(async () => { host.querySelector('[aria-label="Fill ' + label + ' login"]').click(); });
+  expect(host.querySelector('#email').value).toBe(email);
+  expect(password.value).toBe('');
+  expect(password.type).toBe('password');
+  expect(document.activeElement).toBe(password);
+  expect(authService.login).not.toHaveBeenCalled();
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(password, 'typed-in-test');
+    password.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  authService.login.mockRejectedValueOnce(new Error('Invalid credentials'));
+  await click('Sign in');
+  expect(authService.login).toHaveBeenCalledWith(email, 'typed-in-test');
+  expect(localStorage.getItem('hrms_token')).toBeNull();
 });
 
 test('Super Admin Viewer uses existing GETs and the same disabled console and map', async () => {
