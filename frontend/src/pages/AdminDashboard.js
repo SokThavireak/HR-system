@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { adminService as liveAdmin } from "../services/adminService";
-import { activityService as liveActivity } from "../services/activityService";
-import { demoSites, viewerData } from "./previewData";
+import { adminService } from "../services/adminService";
+import { activityService } from "../services/activityService";
+
 import AttendancePage from "./AttendancePage";
 import { ShaderAnimation } from "../components/ui/shader-animation";
 import {
@@ -73,9 +73,9 @@ function StatCard({ bg, value, label, iconName }) {
 export default function AdminDashboard({ user, onLogout, worksite, onBack }) {
   const userRoles = (user?.roles || []).map((r) => (typeof r === "object" ? r.name : r));
   const isReadOnly = userRoles.some(role => ["ROLE_HR_VIEWER", "ROLE_SUPER_ADMIN_VIEWER"].includes(role));
-  const site = isReadOnly ? (worksite || demoSites[0]) : (worksite || user?.worksite);
-  const sample = useMemo(() => isReadOnly ? viewerData(site) : null, [isReadOnly, site]);
-  const adminService = sample || liveAdmin;
+  const site = worksite || user?.worksite;
+
+
   if (!isReadOnly && !userRoles.includes("ROLE_HR_ADMIN") && !(userRoles.includes("ROLE_SUPER_ADMIN") && worksite?.id)) {
     if (typeof onLogout === "function") {
       onLogout();
@@ -296,7 +296,7 @@ export default function AdminDashboard({ user, onLogout, worksite, onBack }) {
               <p className="text-xs sm:text-sm text-muted-foreground leading-none">{site?.name || "Admin Portal"}</p>
             </div>
             {isReadOnly && <span className="rounded-full border border-[#e0c6b6] bg-[#fff7ed] px-3 py-1.5 text-xs font-semibold text-[#841b1b]">
-              View only · Sample data
+              View only
             </span>}
             {onBack && <button type="button" onClick={onBack}
               className="rounded-xl border border-primary px-3 py-2 text-sm font-semibold text-primary">
@@ -319,13 +319,13 @@ export default function AdminDashboard({ user, onLogout, worksite, onBack }) {
 
         <main className="relative flex-1 overflow-y-auto p-8" style={{ background: "transparent" }}>
           <PageTransition key={revision} variant="fadeUp" keyProp={section}>
-            {section === "dashboard" && <DashboardView user={user} adminService={adminService} activityService={sample || liveActivity} />}
-            {section === "users" && <UserManagementView adminService={adminService} showToast={showToast} isReadOnly={isReadOnly} />}
-            {section === "categories" && <CategoryView adminService={adminService} isReadOnly={isReadOnly} />}
-            {section === "attendance" && <AttendancePage showSidebar={false} admin isReadOnly={isReadOnly} user={user} sample={sample} />}
-            {section === "leaves" && <LeaveApprovalsView adminService={adminService} showToast={showToast} isReadOnly={isReadOnly} />}
-            {section === "payroll" && <PayrollView adminService={adminService} showToast={showToast} isReadOnly={isReadOnly} />}
-            {section === "performance" && <PerformanceView adminService={adminService} showToast={showToast} isReadOnly={isReadOnly} />}
+            {section === "dashboard" && <DashboardView user={user} />}
+            {section === "users" && <UserManagementView showToast={showToast} isReadOnly={isReadOnly} />}
+            {section === "categories" && <CategoryView isReadOnly={isReadOnly} />}
+            {section === "attendance" && <AttendancePage showSidebar={false} admin isReadOnly={isReadOnly} user={user} />}
+            {section === "leaves" && <LeaveApprovalsView showToast={showToast} isReadOnly={isReadOnly} />}
+            {section === "payroll" && <PayrollView showToast={showToast} isReadOnly={isReadOnly} />}
+            {section === "performance" && <PerformanceView showToast={showToast} isReadOnly={isReadOnly} />}
           </PageTransition>
         </main>
       </div>
@@ -339,7 +339,7 @@ export default function AdminDashboard({ user, onLogout, worksite, onBack }) {
 /* ═══════════════════════════════════════════
    DEPARTMENT & POSITION MANAGEMENT
    ═══════════════════════════════════════════ */
-function CategoryView({ adminService, isReadOnly }) {
+function CategoryView({ isReadOnly }) {
   const [departments, setDepartments] = useState([]);
   const [positions, setPositions] = useState([]);
   const [activeTab, setActiveTab] = useState("departments");
@@ -496,7 +496,7 @@ function CategoryView({ adminService, isReadOnly }) {
       {/* ═══ DEPARTMENTS TAB ═══ */}
       {activeTab === "departments" && (
         <div className="space-y-6 tab-card-stagger animate-tab-slide-left" key="dept-tab">
-          {!isReadOnly && (
+          <fieldset disabled={isReadOnly} className="min-w-0 disabled:[&_button]:opacity-60">
             <Card className="card-stagger-item">
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base">
@@ -505,7 +505,7 @@ function CategoryView({ adminService, isReadOnly }) {
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <form onSubmit={saveDept} className="space-y-5">
+                <form onSubmit={isReadOnly ? event => event.preventDefault() : saveDept} className="space-y-5">
                   <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                     <div>
                       <label className="mb-1 block text-xs font-medium text-muted-foreground">Department Name</label>
@@ -525,7 +525,7 @@ function CategoryView({ adminService, isReadOnly }) {
                 </form>
               </CardContent>
             </Card>
-          )}
+          </fieldset>
 
           <Card className="card-stagger-item">
             <CardHeader className="pb-3"><CardTitle className="text-base">All Departments ({departments.length})</CardTitle></CardHeader>
@@ -567,7 +567,7 @@ function CategoryView({ adminService, isReadOnly }) {
       {/* ═══ POSITIONS TAB ═══ */}
       {activeTab === "positions" && (
         <div className="space-y-6 tab-card-stagger animate-tab-slide-right" key="pos-tab">
-          {!isReadOnly && (
+          <fieldset disabled={isReadOnly} className="min-w-0 disabled:[&_button]:opacity-60">
             <Card className="card-stagger-item">
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base">
@@ -576,7 +576,7 @@ function CategoryView({ adminService, isReadOnly }) {
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <form onSubmit={savePos} className="space-y-5">
+                <form onSubmit={isReadOnly ? event => event.preventDefault() : savePos} className="space-y-5">
                   <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
                     <div>
                       <label className="mb-1 block text-xs font-medium text-muted-foreground">Position Title</label>
@@ -603,7 +603,7 @@ function CategoryView({ adminService, isReadOnly }) {
                 </form>
               </CardContent>
             </Card>
-          )}
+          </fieldset>
 
           <Card className="card-stagger-item">
             <CardHeader className="pb-3"><CardTitle className="text-base">All Positions ({positions.length})</CardTitle></CardHeader>
@@ -726,7 +726,7 @@ function DonutChart({ segments, size = 120 }) {
 /* ═══════════════════════════════════════════
    DASHBOARD OVERVIEW
    ═══════════════════════════════════════════ */
-function DashboardView({ user, adminService, activityService }) {
+function DashboardView({ user }) {
   const [stats, setStats] = useState(null);
   const [recentActivities, setRecentActivities] = useState([]);
   const [viewAllOpen, setViewAllOpen] = useState(false);
@@ -1052,7 +1052,7 @@ function DashboardView({ user, adminService, activityService }) {
 /* ═══════════════════════════════════════════
    USER MANAGEMENT
    ═══════════════════════════════════════════ */
-function UserManagementView({ adminService, showToast, isReadOnly }) {
+function UserManagementView({ showToast, isReadOnly }) {
   const [users, setUsers] = useState([]);
   const [search, setSearch] = useState("");
   const [filterEmployeeId, setFilterEmployeeId] = useState("");
@@ -1255,7 +1255,7 @@ function UserManagementView({ adminService, showToast, isReadOnly }) {
       </div>
 
       {/* Add / Edit Form */}
-      {!isReadOnly && (
+      <fieldset disabled={isReadOnly} className="min-w-0 disabled:[&_button]:opacity-60">
         <StaggeredReveal variant="fadeUp" stagger={0} delay={0}>
           <Card>
             <CardHeader className="pb-3">
@@ -1271,7 +1271,7 @@ function UserManagementView({ adminService, showToast, isReadOnly }) {
                   No departments or positions found. Please add them in <strong>Department & Position</strong> first.
                 </div>
               )}
-              <form onSubmit={editUserId !== null ? saveEdit : create} className="space-y-5">
+              <form onSubmit={isReadOnly ? event => event.preventDefault() : editUserId !== null ? saveEdit : create} className="space-y-5">
                 <div className="grid grid-cols-1 gap-4 sm:gap-5 sm:grid-cols-2 lg:grid-cols-3">
                   {TEXT_FIELDS.map(({ k, l, type = "text", required = false }) => (
                     <div key={k}>
@@ -1342,7 +1342,7 @@ function UserManagementView({ adminService, showToast, isReadOnly }) {
             </CardContent>
           </Card>
         </StaggeredReveal>
-      )}
+      </fieldset>
 
       {/* Search + Filter */}
       <StaggeredReveal variant="fadeUp" stagger={0} delay={0}>
@@ -1643,7 +1643,7 @@ function UserManagementView({ adminService, showToast, isReadOnly }) {
         maxWidthClass="max-w-md"
       >
         {deleteTarget && (
-          <form onSubmit={confirmDeactivate} className="space-y-4 pt-2">
+          <form onSubmit={isReadOnly ? event => event.preventDefault() : confirmDeactivate} className="space-y-4 pt-2">
             <p className="text-sm text-muted-foreground">
               Are you sure you want to deactivate <strong>{deleteTarget.firstName} {deleteTarget.lastName}</strong>? This will prevent them from logging into the HRMS portal.
             </p>
@@ -1677,7 +1677,7 @@ function UserManagementView({ adminService, showToast, isReadOnly }) {
         maxWidthClass="max-w-md"
       >
         {resetTarget && (
-          <form onSubmit={confirmReset} className="space-y-4 pt-2">
+          <form onSubmit={isReadOnly ? event => event.preventDefault() : confirmReset} className="space-y-4 pt-2">
             <p className="text-sm text-muted-foreground">
               Enter a new password for <strong>{resetTarget.firstName} {resetTarget.lastName}</strong>. They will need to use this to log in.
             </p>
@@ -1710,7 +1710,7 @@ function UserManagementView({ adminService, showToast, isReadOnly }) {
 /* ═══════════════════════════════════════════
    LEAVE APPROVALS
    ═══════════════════════════════════════════ */
-function LeaveApprovalsView({ adminService, showToast, isReadOnly }) {
+function LeaveApprovalsView({ showToast, isReadOnly }) {
   const [leaves, setLeaves] = useState([]);
   const [historyLeaves, setHistoryLeaves] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -2089,7 +2089,7 @@ function LeaveApprovalsView({ adminService, showToast, isReadOnly }) {
 /* ═══════════════════════════════════════════
    PAYROLL
    ═══════════════════════════════════════════ */
-function PayrollView({ adminService, showToast, isReadOnly }) {
+function PayrollView({ showToast, isReadOnly }) {
   const [payrolls, setPayrolls] = useState([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(0);
@@ -2315,8 +2315,8 @@ function PayrollView({ adminService, showToast, isReadOnly }) {
         <h2 className="text-2xl font-bold">Payroll System</h2>
         <div className="flex flex-wrap gap-2">
           <Button onClick={load} variant="secondary" size="sm"><Icon name="refresh" size={14} /> Refresh</Button>
-          {!isReadOnly && (
-            <>
+          <fieldset disabled={isReadOnly} className="flex flex-wrap gap-2 min-w-0 disabled:[&_button]:opacity-60">
+
               <Button onClick={() => setCalcOpen(true)} size="sm"><Icon name="plus" size={14} /> Calculate</Button>
               <Button onClick={handleBulkProcess} variant="outline" size="sm" disabled={bulkLoading}>
                 <Icon name="clock" size={14} /> {bulkLoading ? "Processing…" : "Bulk Process"}
@@ -2324,8 +2324,8 @@ function PayrollView({ adminService, showToast, isReadOnly }) {
               <Button onClick={handleBulkPay} variant="outline" size="sm" disabled={bulkLoading} className="text-emerald-600 border-emerald-200 hover:bg-emerald-50">
                 <Icon name="check" size={14} /> {bulkLoading ? "Processing…" : "Bulk Pay"}
               </Button>
-            </>
-          )}
+
+          </fieldset>
         </div>
       </div>
       <Card>
@@ -2661,7 +2661,7 @@ function PayrollView({ adminService, showToast, isReadOnly }) {
 /* ═══════════════════════════════════════════
    PERFORMANCE REVIEWS
    ═══════════════════════════════════════════ */
-function PerformanceView({ adminService, showToast, isReadOnly }) {
+function PerformanceView({ showToast, isReadOnly }) {
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filterUser, setFilterUser] = useState("");
@@ -2852,12 +2852,12 @@ function PerformanceView({ adminService, showToast, isReadOnly }) {
       <StaggeredReveal variant="fadeUp" stagger={0} delay={0}>
         <h2 className="text-2xl font-bold">Performance Reviews</h2>
       </StaggeredReveal>
-      {!isReadOnly && (
+      <fieldset disabled={isReadOnly} className="min-w-0 disabled:[&_button]:opacity-60">
         <StaggeredReveal variant="fadeUp" stagger={0} delay={0}>
           <Card>
             <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><Icon name="plus" size={16} className="text-primary" /> Submit Review</CardTitle></CardHeader>
             <CardContent>
-              <form onSubmit={handleSubmit} className="space-y-5">
+              <form onSubmit={isReadOnly ? event => event.preventDefault() : handleSubmit} className="space-y-5">
                 <div className="rounded-xl border border-primary/10 bg-primary/[0.03] p-4 sm:p-5">
                   <div className="flex items-center justify-between mb-4">
                     <p className="text-xs font-semibold text-primary flex items-center gap-1.5"><Icon name="users" size={14} /> Employee(s)</p>
@@ -2907,7 +2907,7 @@ function PerformanceView({ adminService, showToast, isReadOnly }) {
             </CardContent>
           </Card>
         </StaggeredReveal>
-      )}
+      </fieldset>
       <StaggeredReveal variant="fadeUp" stagger={0.08} delay={0.3}>
         <div className="flex gap-2">
           <Button onClick={load} variant="secondary" size="sm"><Icon name="refresh" size={14} /> Refresh</Button>

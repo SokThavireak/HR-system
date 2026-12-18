@@ -28,6 +28,7 @@ public class AdminLeaveController {
     private final UserRepository userRepo;
     private final ActivityLogService activityLogService;
 
+    @HrRead
     @GetMapping
     public Page<LeaveRequestResponse> getLeaves(@RequestParam(defaultValue = "PENDING") LeaveStatus status,
                                                 @RequestParam(defaultValue = "0") int page) {
@@ -35,6 +36,7 @@ public class AdminLeaveController {
             .map(LeaveRequestResponse::from);
     }
 
+    @HrRead
     @GetMapping("/{id}")
     public LeaveRequestResponse getLeave(@PathVariable Long id) {
         return LeaveRequestResponse.from(leaveService.getById(id));
@@ -72,6 +74,7 @@ public class AdminLeaveController {
             leaveService.updateLeave(id, req.getLeaveType(), req.getStartDate(), req.getEndDate(), req.getReason()));
     }
 
+    @HrRead
     @GetMapping("/balance/{userId}")
     public java.util.Map<String, Object> getLeaveBalance(@PathVariable Long userId) {
         access.employee(userId);

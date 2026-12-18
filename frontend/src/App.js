@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import LoginPage from './pages/LoginPage';
-import { clientDemos, exampleEmployee } from './pages/clientDemo';
+import { exampleEmployee } from './pages/clientDemo';
 import AdminDashboard from './pages/AdminDashboard';
 import EmployeeDashboard from './pages/EmployeeDashboard';
-import RestrictedViewerPage from './pages/RestrictedViewerPage';
 import SuperAdminDashboard from './pages/SuperAdminDashboard';
 import TelegramMiniAppPage from './pages/TelegramMiniAppPage';
 import LoadingPage from './components/ui/loading-page';
@@ -95,11 +94,6 @@ export default function App() {
     <EmployeeDashboard demo user={exampleEmployee} onLogout={() => setPreview(null)} />
   );
 
-  if (!user && viewerRoles.includes(preview)) {
-    const demo = clientDemos.find(item => item.destination === preview);
-    const viewer = { roles: [preview], firstName: demo.label.replace(' Viewer', ''), lastName: 'Viewer', email: demo.email };
-    return <RestrictedViewerPage user={viewer} onLogout={() => setPreview(null)} />;
-  }
 
   if (!user) return (
     <LoginPage
@@ -123,15 +117,14 @@ export default function App() {
   );
 
   const roles = normalizeRoles(user.roles);
-  const isSuperAdmin = roles.includes('ROLE_SUPER_ADMIN');
-  const isHrAdmin = !isSuperAdmin && roles.includes('ROLE_HR_ADMIN');
-  const isViewer = !isSuperAdmin && !isHrAdmin && roles.some(role => viewerRoles.includes(role));
-  const isEmployee = !isSuperAdmin && !isHrAdmin && !isViewer && roles.includes('ROLE_EMPLOYEE');
+  const isSuperAdmin = roles.includes('ROLE_SUPER_ADMIN') || roles.includes('ROLE_SUPER_ADMIN_VIEWER');
+  const isHrAdmin = roles.includes('ROLE_HR_ADMIN') || roles.includes('ROLE_HR_VIEWER');
+  const isEmployee = roles.includes('ROLE_EMPLOYEE');
   const sessionKey = `${user.id || user.email || 'user'}-${roles.join(',')}`;
 
   if (isSuperAdmin) {
     return (
-      <ProtectedRoute user={user} allowedRoles={['ROLE_SUPER_ADMIN']} onLogout={handleLogout}>
+      <ProtectedRoute user={user} allowedRoles={['ROLE_SUPER_ADMIN', 'ROLE_SUPER_ADMIN_VIEWER']} onLogout={handleLogout}>
         <SuperAdminDashboard key={sessionKey} user={user} onLogout={handleLogout} />
       </ProtectedRoute>
     );
@@ -139,19 +132,12 @@ export default function App() {
 
   if (isHrAdmin) {
     return (
-      <ProtectedRoute user={user} allowedRoles={['ROLE_HR_ADMIN']} onLogout={handleLogout}>
+      <ProtectedRoute user={user} allowedRoles={['ROLE_HR_ADMIN', 'ROLE_HR_VIEWER']} onLogout={handleLogout}>
         <AdminDashboard key={sessionKey} user={user} onLogout={handleLogout} />
       </ProtectedRoute>
     );
   }
 
-  if (isViewer) {
-    return (
-      <ProtectedRoute user={user} allowedRoles={viewerRoles} onLogout={handleLogout}>
-        <RestrictedViewerPage key={sessionKey} user={user} onLogout={handleLogout} />
-      </ProtectedRoute>
-    );
-  }
 
   if (isEmployee) {
     return (

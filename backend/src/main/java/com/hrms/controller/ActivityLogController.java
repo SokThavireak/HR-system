@@ -20,6 +20,7 @@ public class ActivityLogController {
     @Autowired
     private ActivityLogService activityLogService;
 
+    @HrRead
     @GetMapping("/recent")
     public ResponseEntity<List<ActivityLogResponse>> getRecentActivity() {
         return ResponseEntity.ok(
@@ -28,6 +29,7 @@ public class ActivityLogController {
                 .collect(Collectors.toList()));
     }
 
+    @HrRead
     @GetMapping("/all")
     public ResponseEntity<Page<ActivityLogResponse>> getAllActivity(
             @RequestParam(defaultValue = "0") int page,

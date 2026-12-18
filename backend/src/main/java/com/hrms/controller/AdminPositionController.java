@@ -27,16 +27,19 @@ public class AdminPositionController {
     private final DepartmentRepository deptRepo;
     private final ActivityLogService activityLogService;
 
+    @HrRead
     @GetMapping
     public Page<PositionResponse> getAll(@RequestParam(required = false) Long departmentId, Pageable page) {
         return posRepo.atSite(access.hrSite().getId(), departmentId, page).map(PositionResponse::from);
     }
 
+    @HrRead
     @GetMapping("/list")
     public List<PositionResponse> listAll(@RequestParam(required = false) Long departmentId) {
         return posRepo.atSite(access.hrSite().getId(), departmentId, Pageable.unpaged()).stream().map(PositionResponse::from).collect(Collectors.toList());
     }
 
+    @HrRead
     @GetMapping("/{id}")
     public PositionResponse getById(@PathVariable Long id) {
         return PositionResponse.from(

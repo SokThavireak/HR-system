@@ -18,6 +18,11 @@ public class CustomUserDetailsService implements UserDetailsService {
     public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
         User user = userRepository.findByEmail(email)
             .orElseThrow(() -> new UsernameNotFoundException("User not found: " + email));
+        if (user.getRoles().size() > 1 && user.getRoles().stream().anyMatch(role ->
+                role.getName() == com.hrms.entity.Role.RoleName.ROLE_HR_VIEWER
+                || role.getName() == com.hrms.entity.Role.RoleName.ROLE_SUPER_ADMIN_VIEWER)) {
+            throw new UsernameNotFoundException("Viewer roles must be assigned separately");
+        }
         return new org.springframework.security.core.userdetails.User(
             user.getEmail(), user.getPassword(), user.getActive(),
             true, true, true,

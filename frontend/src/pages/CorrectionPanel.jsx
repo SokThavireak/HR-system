@@ -6,7 +6,7 @@ const input = 'rounded-lg border border-[#d8c6b7] bg-white px-3 py-2 text-sm fon
 const button = 'rounded-lg bg-[#9a0002] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
 const shift = (start, end) => start ? start.slice(11,16) + ' to ' + (end?.slice(11,16) || 'open') : 'No shift';
 
-export default function CorrectionPanel({ review = false }) {
+export default function CorrectionPanel({ review = false, readOnly = false }) {
   const base = review ? '/super-admin/corrections' : '/admin/attendance/corrections';
   const [rows, setRows] = useState([]);
   const [message, setMessage] = useState('');
@@ -18,6 +18,7 @@ export default function CorrectionPanel({ review = false }) {
   useEffect(() => { refresh(); }, [refresh]);
 
   async function send(path, form) {
+    if (readOnly) return;
     setBusy(true);
     try {
       await api.post(base + path, form ? Object.fromEntries(new FormData(form)) : {});
@@ -35,12 +36,12 @@ export default function CorrectionPanel({ review = false }) {
     </div>
     {!review && <form className="my-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
       onSubmit={event => { event.preventDefault(); send('', event.currentTarget); }}>
-      <label className={field}>Employee number<input required className={input} name="employeeId" /></label>
-      <label className={field}>Shift date<input required className={input} type="date" name="date" /></label>
-      <label className={field}>Start<input required className={input} type="time" name="start" /></label>
-      <label className={field}>End<input required className={input} type="time" name="end" /></label>
-      <label className={field + ' sm:col-span-2 lg:col-span-3'}>Reason<input required className={input} name="reason" maxLength={255} /></label>
-      <button disabled={busy} className={button + ' self-end'}>Request correction</button>
+      <label className={field}>Employee number<input disabled={readOnly} required className={input} name="employeeId" /></label>
+      <label className={field}>Shift date<input disabled={readOnly} required className={input} type="date" name="date" /></label>
+      <label className={field}>Start<input disabled={readOnly} required className={input} type="time" name="start" /></label>
+      <label className={field}>End<input disabled={readOnly} required className={input} type="time" name="end" /></label>
+      <label className={field + ' sm:col-span-2 lg:col-span-3'}>Reason<input disabled={readOnly} required className={input} name="reason" maxLength={255} /></label>
+      <button disabled={readOnly || busy} className={button + ' self-end'}>Request correction</button>
     </form>}
     <p role="status" className="text-sm">{message}</p>
     <div className="mt-3 max-h-72 overflow-auto">
@@ -52,8 +53,8 @@ export default function CorrectionPanel({ review = false }) {
         <p className="text-xs text-[#735c49]">Requested by #{row.requesterId} on {new Date(row.requestedAt).toLocaleString()}
           {row.decidedAt && ' / Reviewed by #' + row.deciderId + ' on ' + new Date(row.decidedAt).toLocaleString()}</p>
         {review && row.status === 'PENDING' && <div className="mt-2 flex gap-3">
-          <button disabled={busy} className={button} onClick={() => send('/' + row.id + '/approve')}>Approve</button>
-          <button disabled={busy} className="px-3 text-[#9a0002]" onClick={() => send('/' + row.id + '/reject')}>Reject</button>
+          <button disabled={readOnly || busy} className={button} onClick={() => send('/' + row.id + '/approve')}>Approve</button>
+          <button disabled={readOnly || busy} className="px-3 text-[#9a0002]" onClick={() => send('/' + row.id + '/reject')}>Reject</button>
         </div>}
       </article>)}
     </div>

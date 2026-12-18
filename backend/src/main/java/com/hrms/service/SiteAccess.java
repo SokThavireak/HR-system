@@ -31,7 +31,7 @@ public class SiteAccess {
     public Worksite hrSite() {
         User actor = actor();
         String selected = request.getHeader("X-Worksite-Id");
-        if (onlyRole(actor, RoleName.ROLE_SUPER_ADMIN)) {
+        if (onlyRole(actor, RoleName.ROLE_SUPER_ADMIN) || onlyRole(actor, RoleName.ROLE_SUPER_ADMIN_VIEWER)) {
             try {
                 return worksites.findById(Long.valueOf(selected))
                     .filter(site -> Boolean.TRUE.equals(site.getActive()))
@@ -42,7 +42,8 @@ public class SiteAccess {
         }
         if (selected != null) throw new AccessDeniedException("Only Super Admin can select a worksite");
         Worksite site = actor.getWorksite();
-        if (!onlyRole(actor, RoleName.ROLE_HR_ADMIN) || site == null || !Boolean.TRUE.equals(site.getActive())) {
+        boolean siteRole = onlyRole(actor, RoleName.ROLE_HR_ADMIN) || onlyRole(actor, RoleName.ROLE_HR_VIEWER);
+        if (!siteRole || site == null || !Boolean.TRUE.equals(site.getActive())) {
             throw new AccessDeniedException("An active HR site assignment is required");
         }
         return site;

@@ -1,6 +1,6 @@
 import CorrectionPanel from "./CorrectionPanel";
 import React, { useEffect, useMemo, useState, useRef } from "react";
-import { attendanceService as liveAttendance } from "../services/attendanceService";
+import { attendanceService } from "../services/attendanceService";
 import ToastContainer from "../components/common/ToastContainer";
 import { useToast } from "../hooks/useToast";
 import {
@@ -117,8 +117,7 @@ function buildSeedData() {
 /* ═══════════════════════════════════════════
    MAIN COMPONENT
    ═══════════════════════════════════════════ */
-const AttendancePage = ({ showSidebar = true, standalone = false, admin = false, user = null, isReadOnly = false, sample }) => {
-  const attendanceService = isReadOnly ? sample : liveAttendance;
+const AttendancePage = ({ showSidebar = true, standalone = false, admin = false, user = null, isReadOnly = false }) => {
   const filterStorage = isReadOnly ? null : window.localStorage;
   const { toasts, showToast, removeToast } = useToast();
 
@@ -246,7 +245,7 @@ const AttendancePage = ({ showSidebar = true, standalone = false, admin = false,
       });
 
     return () => { cancelled = true; };
-  }, [dateRange, seedData, effectiveFilterUserId, filterId, isEmployee, refreshTrigger, attendanceService]);
+  }, [dateRange, seedData, effectiveFilterUserId, filterId, isEmployee, refreshTrigger]);
 
   // ─── Filter + Sort records ───
   const filtered = useMemo(() => {
@@ -404,7 +403,7 @@ const AttendancePage = ({ showSidebar = true, standalone = false, admin = false,
 
   return (
     <div className={wrapperClass}>
-      {!isEmployee && !isReadOnly && <CorrectionPanel />}
+      {!isEmployee && <CorrectionPanel readOnly={isReadOnly} />}
       <ToastContainer toasts={toasts} onRemove={removeToast} />
 
       {/* Header */}

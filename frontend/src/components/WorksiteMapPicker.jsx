@@ -36,7 +36,7 @@ function loadLeaflet() {
  * Interactive OpenStreetMap / Leaflet pin picker with a 100m geofence circle preview.
  * Lets Super Admin click anywhere on the map or use current GPS location to pin a worksite.
  */
-export default function WorksiteMapPicker({ latitude, longitude, onSelect }) {
+export default function WorksiteMapPicker({ latitude, longitude, onSelect, readOnly = false }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const markerRef = useRef(null);
@@ -94,7 +94,7 @@ export default function WorksiteMapPicker({ latitude, longitude, onSelect }) {
           placePin(L, map, Number(latitude), Number(longitude), false);
         }
 
-        map.on('click', (e) => {
+        if (!readOnly) map.on('click', (e) => {
           const lat = Number(e.latlng.lat.toFixed(6));
           const lng = Number(e.latlng.lng.toFixed(6));
           placePin(L, map, lat, lng, false);
@@ -135,6 +135,7 @@ export default function WorksiteMapPicker({ latitude, longitude, onSelect }) {
   }, [latitude, longitude]);
 
   const handleSearch = async () => {
+    if (readOnly) return;
     const q = searchQuery.trim();
     if (!q) return;
     setSearching(true);
@@ -164,6 +165,7 @@ export default function WorksiteMapPicker({ latitude, longitude, onSelect }) {
   };
 
   const handleUseMyLocation = () => {
+    if (readOnly) return;
     if (!navigator.geolocation) {
       setMapError('Geolocation is not supported by this browser.');
       return;
@@ -223,7 +225,7 @@ export default function WorksiteMapPicker({ latitude, longitude, onSelect }) {
 
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-semibold" style={{ color: '#8b7355' }}>
-          Click on the map to pin the Main Office (red circle = 100 m geofence)
+          {readOnly ? 'Worksite map (100 m geofence)' : 'Click on the map to pin the Main Office (red circle = 100 m geofence)'}
         </span>
         <button
           type="button"

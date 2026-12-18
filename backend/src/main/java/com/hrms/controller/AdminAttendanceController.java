@@ -28,6 +28,7 @@ public class AdminAttendanceController {
 
     private final com.hrms.service.SiteAccess access;
 
+    @HrRead
     @GetMapping
     public Page<AttendanceResponse> getAttendance(
             @RequestParam(required = false) Long userId,
@@ -45,11 +46,13 @@ public class AdminAttendanceController {
             to == null ? LocalDate.of(9999, 12, 31) : to, page).map(AttendanceResponse::from);
     }
 
+    @HrRead
     @GetMapping("/{id}")
     public AttendanceResponse getOne(@PathVariable Long id) {
         return getAttendance(null, null, id, null, null, Pageable.unpaged()).stream().findFirst().orElseThrow();
     }
 
+    @HrRead
     @GetMapping("/employee/{userId}")
     public Page<AttendanceResponse> getByUser(@PathVariable Long userId,
             @RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to, Pageable page) {
@@ -69,6 +72,7 @@ public class AdminAttendanceController {
             .body(csv.toString());
     }
 
+    @HrRead
     @GetMapping("/summary")
     public AttendanceSummary getSummary(
             @RequestParam(required = false) Long userId,

@@ -4,7 +4,6 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { superAdminService } from '../services/superAdminService';
 import api from '../services/api';
 import AdminDashboard from './AdminDashboard';
-import { demoAssignments, demoSites } from './previewData';
 
 export default function SuperAdminDashboard({ user, onLogout }) {
   const isReadOnly = user.roles.includes('ROLE_SUPER_ADMIN_VIEWER');
@@ -13,7 +12,7 @@ export default function SuperAdminDashboard({ user, onLogout }) {
   const [siteId, setSiteId] = useState('');
 
   React.useLayoutEffect(() => {
-    if (!selectedSite || isReadOnly) return;
+    if (!selectedSite) return;
     const interceptor = api.interceptors.request.use(config => {
       if (/^\/(admin|activity)\//.test(config.url)) {
         config.headers['X-Worksite-Id'] = String(selectedSite.id);
@@ -21,7 +20,7 @@ export default function SuperAdminDashboard({ user, onLogout }) {
       return config;
     });
     return () => api.interceptors.request.eject(interceptor);
-  }, [selectedSite, isReadOnly]);
+  }, [selectedSite]);
   const [unassigned, setUnassigned] = useState([]);
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -30,11 +29,6 @@ export default function SuperAdminDashboard({ user, onLogout }) {
   const [assignMap, setAssignMap] = useState({});
 
   const loadData = useCallback(async () => {
-    if (isReadOnly) {
-      setWorksites(demoSites);
-      setUnassigned(demoAssignments);
-      return;
-    }
     try {
       const [sitesRes, unassignedRes] = await Promise.all([
         superAdminService.listWorksites(),
@@ -45,7 +39,7 @@ export default function SuperAdminDashboard({ user, onLogout }) {
     } catch (err) {
       setErrorMsg(err.message || 'Failed to load Super Admin data');
     }
-  }, [isReadOnly]);
+  }, []);
 
   useEffect(() => {
     loadData();
@@ -53,6 +47,7 @@ export default function SuperAdminDashboard({ user, onLogout }) {
 
   const handleCreateSite = async (e) => {
     e.preventDefault();
+    if (isReadOnly) return;
     setErrorMsg('');
     setStatusMsg('');
     try {
@@ -75,6 +70,7 @@ export default function SuperAdminDashboard({ user, onLogout }) {
 
   const handleCreateHr = async (e) => {
     e.preventDefault();
+    if (isReadOnly) return;
     setErrorMsg('');
     setStatusMsg('');
     try {
@@ -91,6 +87,7 @@ export default function SuperAdminDashboard({ user, onLogout }) {
   };
 
   const handleAssignUser = async (userId) => {
+    if (isReadOnly) return;
     const worksiteId = assignMap[userId];
     if (!worksiteId) return;
     setErrorMsg('');
@@ -117,7 +114,7 @@ export default function SuperAdminDashboard({ user, onLogout }) {
         <div className="flex items-center justify-between rounded-2xl p-6 shadow-md" style={{ background: '#fffbf7' }}>
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: '#9a0002' }}>
-              Super Admin Console {isReadOnly && <span className="ml-2 rounded-full bg-[#f4e5df] px-3 py-1 normal-case">View only · Sample data</span>}
+              Super Admin Console {isReadOnly && <span className="ml-2 rounded-full bg-[#f4e5df] px-3 py-1 normal-case">View only</span>}
             </p>
             <h1 className="text-2xl font-bold">Worksite &amp; HR Provisioning</h1>
             <p className="text-sm" style={{ color: '#8b7355' }}>
@@ -161,11 +158,11 @@ export default function SuperAdminDashboard({ user, onLogout }) {
               className="rounded-xl bg-[#9a0002] px-5 py-2.5 text-sm font-semibold text-white">Open HR dashboard</button>
           </>}
         </section>
-        <div className={isReadOnly ? "" : "grid grid-cols-1 gap-6 md:grid-cols-2"}>
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <div className="rounded-2xl p-6 shadow-md" style={{ background: '#fffbf7' }}>
-            {!isReadOnly && <>
             <h2 className="mb-4 text-lg font-bold">{siteForm.id ? 'Edit Worksite' : 'Create Worksite'}</h2>
-            <form onSubmit={handleCreateSite} className="space-y-3">
+            <form onSubmit={handleCreateSite}>
+              <fieldset disabled={isReadOnly} className="min-w-0 space-y-3 disabled:[&_button]:cursor-not-allowed disabled:[&_button]:opacity-60">
               <input
                 className="w-full rounded-lg border px-3 py-2 text-sm"
                 placeholder="Worksite name (e.g., HR Main Office)"
@@ -173,7 +170,7 @@ export default function SuperAdminDashboard({ user, onLogout }) {
                 onChange={(e) => setSiteForm({ ...siteForm, name: e.target.value })}
                 required
               />
-              <WorksiteMapPicker
+              <WorksiteMapPicker readOnly={isReadOnly}
                 latitude={siteForm.latitude}
                 longitude={siteForm.longitude}
                 onSelect={(lat, lng) =>
@@ -210,33 +207,32 @@ export default function SuperAdminDashboard({ user, onLogout }) {
               </button>
               {siteForm.id && <button type="button" className="text-sm" onClick={() =>
                 setSiteForm({ name: '', latitude: '', longitude: '' })}>Cancel edit</button>}
+              </fieldset>
             </form>
-            </>}
-            <div className={isReadOnly ? "space-y-2" : "mt-5 space-y-2"}>
+            <div className="mt-5 space-y-2">
               <h3 className="text-xs font-semibold uppercase" style={{ color: '#8b7355' }}>
                 Existing Worksites ({worksites.length})
               </h3>
               {worksites.map((s) => (
                 <div key={s.id} className="flex items-center justify-between rounded-lg border px-3 py-2 text-xs">
                   <span className="font-semibold">{s.name}</span>
-                  {isReadOnly ? <span>{s.active ? 'Active' : 'Inactive'}</span> : <>
-                  <button onClick={() => setSiteForm(s)} className="font-semibold text-[#9a0002]">Edit</button>
-                  <button className="rounded border px-2 py-1" onClick={async () => {
+                  <button disabled={isReadOnly} onClick={() => setSiteForm(s)} className="font-semibold text-[#9a0002] disabled:opacity-50">Edit</button>
+                  <button disabled={isReadOnly} className="rounded border px-2 py-1 disabled:opacity-50" onClick={async () => {
                     try {
                       await superAdminService.updateWorksite(s.id, { active: !s.active });
                       setStatusMsg(s.active ? 'Worksite disabled.' : 'Worksite enabled.');
                       await loadData();
                     } catch (error) { setErrorMsg(error.message); }
                   }}>{s.active ? 'Disable' : 'Enable'}</button>
-                  </>}
                 </div>
               ))}
             </div>
           </div>
 
-          {!isReadOnly && <div className="rounded-2xl p-6 shadow-md" style={{ background: '#fffbf7' }}>
+          <div className="rounded-2xl p-6 shadow-md" style={{ background: '#fffbf7' }}>
             <h2 className="mb-4 text-lg font-bold">Create HR Admin Account</h2>
-            <form onSubmit={handleCreateHr} className="space-y-3">
+            <form onSubmit={handleCreateHr}>
+              <fieldset disabled={isReadOnly} className="min-w-0 space-y-3 disabled:[&_button]:cursor-not-allowed disabled:[&_button]:opacity-60">
               <div className="grid grid-cols-2 gap-3">
                 <input
                   className="w-full rounded-lg border px-3 py-2 text-sm"
@@ -289,12 +285,13 @@ export default function SuperAdminDashboard({ user, onLogout }) {
               >
                 Create HR Admin
               </button>
+              </fieldset>
             </form>
-          </div>}
+          </div>
         </div>
 
         <div className="rounded-2xl p-6 shadow-md" style={{ background: '#fffbf7' }}>
-          {!isReadOnly && <CorrectionPanel review />}
+          <CorrectionPanel review readOnly={isReadOnly} />
           <h2 className="mb-3 mt-6 text-lg font-bold">Site assignments ({unassigned.length})</h2>
           {unassigned.length === 0 ? (
             <p className="text-sm" style={{ color: '#8b7355' }}>
@@ -312,7 +309,7 @@ export default function SuperAdminDashboard({ user, onLogout }) {
                       {u.accountType === 'ROLE_EMPLOYEE' ? 'Employee' : 'Site HR'} &middot; {u.worksite?.name || "Needs assignment"}
                     </p>
                   </div>
-                  {!isReadOnly && <div className="flex items-center gap-2">
+                  <fieldset disabled={isReadOnly} className="flex min-w-0 flex-wrap items-center gap-2 disabled:opacity-60">
                     <select
                       className="rounded-lg border px-2 py-1.5 text-xs"
                       value={assignMap[u.id] || ''}
@@ -342,7 +339,7 @@ export default function SuperAdminDashboard({ user, onLogout }) {
                           setStatusMsg('Telegram access revoked. The employee can now link again.');
                         } catch (error) { setErrorMsg(error.message); }
                       }}>Revoke Telegram</button>}
-                  </div>}
+                  </fieldset>
                 </div>
               ))}
             </div>

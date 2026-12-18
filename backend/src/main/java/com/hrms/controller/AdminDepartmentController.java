@@ -25,12 +25,14 @@ public class AdminDepartmentController {
     private final SiteAccess access;
     private final ActivityLogService activityLogService;
 
+    @HrRead
     @GetMapping
     public Page<DepartmentResponse> getAll(@RequestParam(required = false) String search, Pageable page) {
         return deptRepo.findByWorksiteIdAndNameContainingIgnoreCase(access.hrSite().getId(),
             search == null ? "" : search.trim(), page).map(DepartmentResponse::from);
     }
 
+    @HrRead
     @GetMapping("/list")
     public List<DepartmentResponse> listAll() {
         return deptRepo.findByWorksiteId(access.hrSite().getId()).stream()
@@ -38,6 +40,7 @@ public class AdminDepartmentController {
             .collect(Collectors.toList());
     }
 
+    @HrRead
     @GetMapping("/{id}")
     public DepartmentResponse getById(@PathVariable Long id) {
         return DepartmentResponse.from(

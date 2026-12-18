@@ -24,6 +24,7 @@ public class AdminDashboardController {
     private final PayrollService payrollService;
     private final AttendanceRepository attendanceRepo;
 
+    @HrRead
     @GetMapping("/dashboard/stats")
     public Map<String, Object> getStats() {
         Long site = access.hrSite().getId();

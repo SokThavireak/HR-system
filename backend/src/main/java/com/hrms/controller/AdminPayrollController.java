@@ -35,6 +35,7 @@ public class AdminPayrollController {
         return PayrollResponse.from(p);
     }
 
+    @HrRead
     @GetMapping
     public Page<PayrollResponse> getPayrolls(
             @RequestParam(defaultValue = "0") int page,
@@ -42,6 +43,7 @@ public class AdminPayrollController {
         return payrollService.getAll(PageRequest.of(page, size)).map(PayrollResponse::from);
     }
 
+    @HrRead
     @GetMapping("/user/{userId}")
     public List<PayrollResponse> getByUser(@PathVariable Long userId) {
         return payrollService.getByUser(userId).stream()
@@ -63,6 +65,7 @@ public class AdminPayrollController {
         return PayrollResponse.from(p);
     }
 
+    @HrRead
     @GetMapping("/{id}")
     public PayrollResponse getById(@PathVariable Long id) {
         return PayrollResponse.from(payrollService.getById(id));
@@ -91,6 +94,7 @@ public class AdminPayrollController {
         activityLogService.log("Bulk payroll payment completed", "PAYROLL");
     }
 
+    @HrRead
     @GetMapping("/sum-paid")
     public BigDecimal sumPaidNet() {
         return payrollService.sumPaidNet();

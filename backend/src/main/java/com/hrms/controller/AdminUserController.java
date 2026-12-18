@@ -32,6 +32,7 @@ public class AdminUserController {
 
     private final com.hrms.service.SiteAccess access;
 
+    @HrRead
     @GetMapping
     public ResponseEntity<Page<AdminUserResponse>> getUsers(@RequestParam(defaultValue = "") String search, Pageable page) {
         String term = "%" + search.trim().toLowerCase(java.util.Locale.ROOT) + "%";
@@ -39,6 +40,7 @@ public class AdminUserController {
             term, page).map(AdminUserResponse::from));
     }
 
+    @HrRead
     @GetMapping("/{id}")
     public ResponseEntity<AdminUserResponse> getUser(@PathVariable Long id) {
         User user = access.employee(id);

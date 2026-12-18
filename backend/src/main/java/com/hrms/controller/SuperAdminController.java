@@ -54,6 +54,7 @@ public class SuperAdminController {
             + " reason " + input.reason().trim(), "SECURITY");
     }
 
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','SUPER_ADMIN_VIEWER')")
     @GetMapping("/worksites")
     public ResponseEntity<List<WorksiteResponse>> listWorksites() {
         return ResponseEntity.ok(
@@ -175,12 +176,14 @@ public class SuperAdminController {
         }
     }
 
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','SUPER_ADMIN_VIEWER')")
     @GetMapping("/users")
     public List<Assignment> listAssignable() {
         return userRepo.findAll().stream().filter(this::assignable)
             .map(Assignment::of).toList();
     }
 
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','SUPER_ADMIN_VIEWER')")
     @GetMapping("/users/unassigned")
     public ResponseEntity<List<AdminUserResponse>> listUnassignedUsers() {
         return ResponseEntity.ok(

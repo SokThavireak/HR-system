@@ -297,18 +297,53 @@ class M1ProvisioningTest {
     }
 
     @Test
-    void viewerRolesHaveNoAccessToLiveManagement() throws Exception {
+    void viewersReadTheSameRecordsAndCannotChangeThem() throws Exception {
+        var site = worksiteRepo.save(com.hrms.entity.Worksite.builder()
+            .name("Central").latitude(1.0).longitude(2.0).build());
+        unassignedEmp.setWorksite(site);
+        userRepo.save(unassignedEmp);
         for (var name : Set.of(Role.RoleName.ROLE_SUPER_ADMIN_VIEWER, Role.RoleName.ROLE_HR_VIEWER)) {
+            boolean global = name == Role.RoleName.ROLE_SUPER_ADMIN_VIEWER;
             String email = name.name().toLowerCase() + "@example.test";
-            userRepo.save(User.builder().email(email).firstName("Demo").lastName("Viewer").active(true)
-                .password(passwordEncoder.encode("Demo#2026!"))
+            userRepo.save(User.builder().email(email).firstName("Private").lastName("Viewer").active(true)
+                .worksite(global ? null : site).password(passwordEncoder.encode("Demo#2026!"))
                 .roles(new HashSet<>(Set.of(roleRepo.findByName(name).orElseThrow()))).build());
             String token = "Bearer " + login(email, "Demo#2026!");
-            for (String path : java.util.List.of("super-admin/hr-admins", "admin/users", "admin/payroll", "activity/recent")) {
-                mockMvc.perform(get("/api/v1/" + path).header("Authorization", token)).andExpect(status().isForbidden());
-                mockMvc.perform(post("/api/v1/" + path).header("Authorization", token)).andExpect(status().isForbidden());
+            for (String path : java.util.List.of("super-admin/worksites", "super-admin/users",
+                    "super-admin/users/unassigned", "super-admin/corrections")) {
+                var result = mockMvc.perform(get("/api/v1/" + path).header("Authorization", token));
+                if (global) {
+                    String adminData = mockMvc.perform(get("/api/v1/" + path)
+                        .header("Authorization", "Bearer " + superAdminToken)).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString();
+                    result.andExpect(status().isOk()).andExpect(
+                        org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().json(adminData, true));
+                } else result.andExpect(status().isForbidden());
+            }
+            for (String path : java.util.List.of("admin/dashboard/stats", "admin/users", "admin/attendance",
+                    "admin/attendance/corrections", "admin/departments/list", "admin/positions/list",
+                    "admin/leaves", "admin/payroll", "admin/performance", "activity/recent")) {
+                var request = get("/api/v1/" + path).header("Authorization", token);
+                if (global) request.header("X-Worksite-Id", site.getId());
+                var result = mockMvc.perform(request).andExpect(status().isOk());
+                if (path.equals("admin/users"))
+                    result.andExpect(jsonPath("$.content[0].email").value(unassignedEmp.getEmail()));
+            }
+            mockMvc.perform(get("/api/v1/admin/users").header("Authorization", token)
+                .header("X-Worksite-Id", site.getId() + 10)).andExpect(status().isForbidden());
+            for (var op : java.util.List.of(post("/api/v1/super-admin/hr-admins"),
+                    post("/api/v1/super-admin/worksites"), put("/api/v1/super-admin/worksites/" + site.getId()),
+                    post("/api/v1/super-admin/corrections/1/approve"), post("/api/v1/admin/users"),
+                    put("/api/v1/admin/users/" + unassignedEmp.getId()), delete("/api/v1/admin/users/" + unassignedEmp.getId()),
+                    post("/api/v1/admin/payroll/bulk-pay"), post("/api/v1/admin/attendance/corrections"),
+                    put("/api/v1/admin/leaves/1/approve"), post("/api/v1/admin/performance"),
+                    post("/api/v1/employee/attendance/clock-in"))) {
+                if (global) op.header("X-Worksite-Id", site.getId());
+                mockMvc.perform(op.header("Authorization", token).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().isForbidden());
             }
         }
+        assertThat(userRepo.findById(unassignedEmp.getId()).orElseThrow().getActive()).isTrue();
     }
 
     @Test

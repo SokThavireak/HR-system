@@ -6,14 +6,14 @@ export function PreviewChoices({ onFill }) {
   return (
     <section aria-label="Client preview" className="mt-6 border-t border-[#ccbbaa] pt-5">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="font-semibold text-sm text-[#3d2b1f]">Client demo accounts</h3>
+        <h3 className="font-semibold text-sm text-[#3d2b1f]">Employee demo account</h3>
         <span className="text-xs font-medium text-[#705442]">Sample data only</span>
       </div>
       <div className="mt-2 divide-y divide-[#e3d5c9] rounded-xl border border-[#d9cabc] bg-[#fffbf7] px-3">
         {clientDemos.map(demo => (
           <div key={demo.email} className="flex items-center justify-between gap-2 py-2.5 text-xs text-[#493224]">
             <div className="min-w-0 space-y-0.5">
-              <p className="font-bold">{demo.label} <span className="font-normal text-[#705442]">· {demo.destination === 'employee-demo' ? 'Interactive' : 'Read only'}</span></p>
+              <p className="font-bold">{demo.label} <span className="font-normal text-[#705442]">· Interactive</span></p>
               <p className="break-all">Email <strong className="select-all font-medium">{demo.email}</strong></p>
               <p>Password <code className="select-all font-semibold">{demo.password}</code></p>
             </div>

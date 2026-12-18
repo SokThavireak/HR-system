@@ -5,8 +5,8 @@ import api from '../services/api';
 import { authService } from '../services/authService';
 
 jest.mock('../components/ui/page-transition', () => ({ PageTransition: ({ children }) => children }));
-jest.mock('../components/WorksiteMapPicker', () => () => null);
-jest.mock('./CorrectionPanel', () => () => 'Correction form');
+jest.mock('../components/WorksiteMapPicker', () => ({ readOnly }) =>
+  <div data-testid="worksite-map" aria-disabled={readOnly}/>);
 
 jest.mock('../services/authService', () => ({ authService: { login: jest.fn(), getCurrentUser: jest.fn() } }));
 jest.mock('../components/ui/shader-animation', () => ({ ShaderAnimation: () => null }));
@@ -19,7 +19,18 @@ let host, root;
 beforeEach(() => {
   global.IS_REACT_ACT_ENVIRONMENT = true;
   window.scrollTo = HTMLElement.prototype.scrollTo = jest.fn();
-  api.defaults.adapter = jest.fn(async config => ({ config, data: [] }));
+  api.defaults.adapter = jest.fn(async config => {
+    const site = { id: 72, name: 'Company A', active: true };
+    const employee = { id: 17, firstName: 'Current', lastName: 'Employee', email: 'current@example.test',
+      employeeId: '000017', accountType: 'ROLE_EMPLOYEE', worksite: site };
+    const rows = {
+      '/super-admin/worksites': [site], '/super-admin/users': [employee],
+      '/admin/dashboard/stats': { totalEmployees: 1, pendingLeaves: 0, totalPayroll: 0, attendanceRate: 100 },
+      '/admin/users': [employee], '/admin/performance': [{ id: 8, employee, overallScore: 4 }],
+      '/admin/performance/8': { id: 8, employee, feedback: 'Review from API' },
+    };
+    return { config, data: rows[config.url] || [] };
+  });
   localStorage.clear();
   jest.clearAllMocks();
   host = document.createElement('div');
@@ -37,8 +48,6 @@ const button = name => [...host.querySelectorAll('button')].find(b => b.textCont
 const click = name => act(async () => { button(name).click(); });
 
 test.each([
-  ['Super Admin Viewer', 'super.viewer@demo.example', 'ViewSuper!26', 'Super Admin Viewer'],
-  ['HR Admin Viewer', 'hr.viewer@demo.example', 'ViewHR!26', 'HR Admin Viewer'],
   ['Employee', 'employee@demo.example', 'TryStaff!26', 'Employee sandbox'],
 ])('public %s login fills both fields and never sends credentials to the API', async (label, email, password, text) => {
   await act(async () => { root.render(<App />); });
@@ -62,79 +71,75 @@ test.each([
   expect(localStorage.length).toBe(0);
 });
 
-const expectReadOnly = () => {
-  expect(host.textContent).toContain('View only');
-  expect(host.querySelector('form, [type="submit"]')).toBeNull();
-  const controls = [...host.querySelectorAll('button')].map(b => b.title || b.textContent.trim());
-  expect(controls.filter(t => /^(Delete|Edit|Create|Assign|Disable|Enable|Reset Pwd|Approve|Reject|Bulk |Calculate|Mark Paid|Revoke|Submit Review)/.test(t))).toEqual([]);
-  expect(host.textContent).not.toContain('Correction form');
-  expect(api.defaults.adapter).not.toHaveBeenCalled();
-};
-
-test('HR viewer uses every original HR sidebar section and opens review details without live requests', async () => {
-  await act(async () => { root.render(<App />); });
-  await act(async () => { host.querySelector('[aria-label="Fill HR Admin Viewer login"]').click(); });
-  await click('Sign in');
-  expect(host.textContent).toContain('Riverside Studio');
-  expect(button('Back to Super Admin')).toBeUndefined();
-  expectReadOnly();
-  for (const [section, sample] of [
-    ['User Management', 'Sophea'], ['Department & Position', 'Engineering'],
-    ['Attendance', 'Dara'], ['Leave Approvals', 'Sophea'], ['Payroll', 'Sophea'], ['Performance', 'Sophea'],
-  ]) {
-    await click(section);
-    expect(host.querySelector('h1').textContent.trim()).toBe(section);
-    expect(host.querySelector('main').textContent).toContain(sample);
-    expectReadOnly();
-  }
-  await act(async () => { host.querySelector('button[title="Details"]').click(); });
-  expect(document.body.textContent).toContain('Review Details');
-  expect(document.body.textContent).toContain('Clear handovers');
-  expectReadOnly();
-  await click('Sign Out');
-  expect(button('Sign in')).toBeDefined();
-  expect(localStorage.length).toBe(0);
-  expect(authService.login).not.toHaveBeenCalled();
-});
-
-test('Super Admin viewer uses the original console and can open a selected site in the same HR dashboard', async () => {
-  await act(async () => { root.render(<App />); });
-  await act(async () => { host.querySelector('[aria-label="Fill Super Admin Viewer login"]').click(); });
-  await click('Sign in');
-  expect(host.textContent).toContain('Super Admin Console');
-  expect(host.textContent).toContain('Site assignments');
-  expectReadOnly();
-  const picker = host.querySelector('[aria-label="HR worksite"]');
-  await act(async () => {
-    picker.value = '2';
-    picker.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-  await click('Open HR dashboard');
-  await click('User Management');
-  expect(host.textContent).toContain('Garden Office');
-  expect(host.textContent).toContain('Rina');
-  expect(host.textContent).not.toContain('Sophea');
-  expectReadOnly();
-  await click('Back to Super Admin');
-  expect(host.textContent).toContain('Super Admin Console');
-  expectReadOnly();
-});
-
-test.each([['ROLE_SUPER_ADMIN_VIEWER', 'Super Admin Console'], ['ROLE_HR_VIEWER', 'User Management'],
-  ['ROLE_EMPLOYEE', 'Real employee'], ['ROLE_SUPER_ADMIN', 'Create HR Admin Account'],
-  ['ROLE_HR_ADMIN', 'User Management']])('signed-in route for %s', async (role, label) => {
+const requests = () => api.defaults.adapter.mock.calls.map(([config]) => config);
+const signIn = async role => {
   localStorage.setItem('hrms_token', 'test');
   authService.getCurrentUser.mockResolvedValueOnce({ data: { id: 1, roles: [role] } });
   await act(async () => { root.render(<App />); });
-  expect(host.textContent).toContain(label);
-  if (role.endsWith('_VIEWER')) {
-    expectReadOnly();
-    await click('Sign Out');
-    expect(localStorage.getItem('hrms_token')).toBeNull();
-    expect(button('Sign in')).toBeDefined();
-  } else if (role === 'ROLE_HR_ADMIN') {
-    await click('Performance');
-    expect(host.textContent).toContain('Submit Review');
-    expect(api.defaults.adapter).toHaveBeenCalled();
+};
+
+test('only the isolated employee demo is public', async () => {
+  await act(async () => { root.render(<App />); });
+  expect(host.textContent).not.toMatch(/viewer/i);
+  expect(host.querySelectorAll('[aria-label^="Fill "]')).toHaveLength(1);
+});
+
+test('Super Admin Viewer uses existing GETs and the same disabled console and map', async () => {
+  await signIn('ROLE_SUPER_ADMIN_VIEWER');
+  expect(host.textContent).toContain('View only');
+  expect(host.textContent).toContain('Company A');
+  expect(host.textContent).toContain('current@example.test');
+  expect(host.querySelector('[data-testid="worksite-map"]').getAttribute('aria-disabled')).toBe('true');
+  for (const action of ['Create Worksite', 'Create HR Admin', 'Edit', 'Disable', 'Assign', 'Revoke Telegram']) {
+    expect(button(action).matches(':disabled')).toBe(true);
+    await click(action);
   }
+  expect(requests().map(r => r.url)).toEqual(expect.arrayContaining([
+    '/super-admin/worksites', '/super-admin/users', '/super-admin/corrections',
+  ]));
+  await click('Open HR dashboard');
+  await click('User Management');
+  expect(host.textContent).toContain('Current Employee');
+  expect(requests().find(r => r.url === '/admin/users').headers['X-Worksite-Id']).toBe('72');
+  await click('Back to Super Admin');
+  expect(requests().every(r => r.method === 'get')).toBe(true);
+  await click('Sign Out');
+  expect(localStorage.getItem('hrms_token')).toBeNull();
+});
+
+test('HR viewer loads the same HR sections and review details with GET only', async () => {
+  await signIn('ROLE_HR_VIEWER');
+  expect(button('Back to Super Admin')).toBeUndefined();
+  expect(host.textContent).toContain('View only');
+  for (const [section, path] of [
+    ['User Management', 'users'], ['Department & Position', 'departments/list'],
+    ['Attendance', 'attendance'], ['Leave Approvals', 'leaves'], ['Payroll', 'payroll'],
+    ['Performance', 'performance'],
+  ]) {
+    await click(section);
+    expect(host.querySelector('h1').textContent.trim()).toBe(section);
+    expect(requests().some(r => r.url === '/admin/' + path)).toBe(true);
+    for (const submit of host.querySelectorAll('form button[type="submit"]')) {
+      expect(submit.matches(':disabled')).toBe(true);
+      await act(async () => { submit.click(); });
+    }
+    expect(host.querySelector('button[title="Edit"],button[title="Delete"]')).toBeNull();
+  }
+  expect(button('Submit Review').matches(':disabled')).toBe(true);
+  await act(async () => { host.querySelector('button[title="Details"]').click(); });
+  expect(document.body.textContent).toContain('Review from API');
+  expect(requests().every(r => r.method === 'get' && !r.headers['X-Worksite-Id'])).toBe(true);
+});
+
+test.each([['ROLE_HR_ADMIN', 'Submit Review'], ['ROLE_SUPER_ADMIN', 'Create HR Admin']])(
+  'regular %s retains write controls', async (role, action) => {
+    await signIn(role);
+    if (role === 'ROLE_HR_ADMIN') await click('Performance');
+    expect(button(action).matches(':disabled')).toBe(false);
+  },
+);
+
+test('employee still opens the employee dashboard', async () => {
+  await signIn('ROLE_EMPLOYEE');
+  expect(host.textContent).toContain('Real employee');
 });

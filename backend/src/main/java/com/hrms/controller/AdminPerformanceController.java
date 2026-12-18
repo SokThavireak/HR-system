@@ -23,6 +23,7 @@ public class AdminPerformanceController {
     private final PerformanceReviewRepository repo;
     private final UserRepository userRepo;
 
+    @HrRead
     @GetMapping
     public Page<PerformanceReviewResponse> getReviews(
             @RequestParam(defaultValue = "0") int page,
@@ -68,6 +69,7 @@ public class AdminPerformanceController {
         return PerformanceReviewResponse.from(repo.save(r));
     }
 
+    @HrRead
     @GetMapping("/{id}")
     public PerformanceReviewResponse getById(@PathVariable Long id) {
         return PerformanceReviewResponse.from(review(id));

@@ -1,7 +1,5 @@
-// Public examples for the login page. These are never sent to the HR API.
+// Public employee example. These credentials are never sent to the HR API.
 export const clientDemos = [
-  { label: 'Super Admin Viewer', email: 'super.viewer@demo.example', password: 'ViewSuper!26', destination: 'ROLE_SUPER_ADMIN_VIEWER' },
-  { label: 'HR Admin Viewer', email: 'hr.viewer@demo.example', password: 'ViewHR!26', destination: 'ROLE_HR_VIEWER' },
   { label: 'Employee', email: 'employee@demo.example', password: 'TryStaff!26', destination: 'employee-demo' },
 ];
 

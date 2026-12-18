@@ -181,7 +181,7 @@ class F01SecurityAndRbacTest {
     }
 
     @Test
-    void hrViewerCanReadAuthMeButIsDeniedAdminAndActivityRoutes() throws Exception {
+    void unassignedHrViewerCanReadAuthMeButIsDeniedSiteRecords() throws Exception {
         Role viewerRole = roleRepo.findByName(Role.RoleName.ROLE_HR_VIEWER).orElseThrow();
         userRepo.save(User.builder()
             .employeeId("100004")
