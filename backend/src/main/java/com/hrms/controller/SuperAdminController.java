@@ -58,7 +58,7 @@ public class SuperAdminController {
     @GetMapping("/worksites")
     public ResponseEntity<List<WorksiteResponse>> listWorksites() {
         return ResponseEntity.ok(
-            worksiteRepo.findAllByOrderByNameAsc().stream()
+            access.superViewerSite().map(List::of).orElseGet(worksiteRepo::findAllByOrderByNameAsc).stream()
                 .map(WorksiteResponse::from)
                 .collect(Collectors.toList()));
     }
@@ -179,13 +179,17 @@ public class SuperAdminController {
     @PreAuthorize("hasAnyRole('SUPER_ADMIN','SUPER_ADMIN_VIEWER')")
     @GetMapping("/users")
     public List<Assignment> listAssignable() {
-        return userRepo.findAll().stream().filter(this::assignable)
+        var users = access.superViewerSite()
+            .map(site -> userRepo.findByWorksiteId(site.getId(), org.springframework.data.domain.Pageable.unpaged()).getContent())
+            .orElseGet(userRepo::findAll);
+        return users.stream().filter(this::assignable)
             .map(Assignment::of).toList();
     }
 
     @PreAuthorize("hasAnyRole('SUPER_ADMIN','SUPER_ADMIN_VIEWER')")
     @GetMapping("/users/unassigned")
     public ResponseEntity<List<AdminUserResponse>> listUnassignedUsers() {
+        if (access.superViewerSite().isPresent()) return ResponseEntity.ok(List.of());
         return ResponseEntity.ok(
             userRepo.findByWorksiteIsNullOrderByCreatedAtDesc().stream().filter(this::assignable)
                 .map(AdminUserResponse::from)

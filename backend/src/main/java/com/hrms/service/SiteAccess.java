@@ -28,12 +28,28 @@ public class SiteAccess {
         return user.getRoles().size() == 1 && user.getRoles().iterator().next().getName() == role;
     }
 
+    // Private global viewers have no assignment. Assigned viewers can only read that site.
+    public java.util.Optional<Worksite> superViewerSite() {
+        User user = actor();
+        if (!onlyRole(user, RoleName.ROLE_SUPER_ADMIN_VIEWER)) return java.util.Optional.empty();
+        Worksite site = user.getWorksite();
+        if (site != null && !Boolean.TRUE.equals(site.getActive())) {
+            throw new AccessDeniedException("Inactive worksite");
+        }
+        return java.util.Optional.ofNullable(site);
+    }
+
     public Worksite hrSite() {
         User actor = actor();
         String selected = request.getHeader("X-Worksite-Id");
         if (onlyRole(actor, RoleName.ROLE_SUPER_ADMIN) || onlyRole(actor, RoleName.ROLE_SUPER_ADMIN_VIEWER)) {
             try {
-                return worksites.findById(Long.valueOf(selected))
+                Long siteId = Long.valueOf(selected);
+                if (onlyRole(actor, RoleName.ROLE_SUPER_ADMIN_VIEWER) && actor.getWorksite() != null
+                        && !actor.getWorksite().getId().equals(siteId)) {
+                    throw new AccessDeniedException("Worksite outside viewer scope");
+                }
+                return worksites.findById(siteId)
                     .filter(site -> Boolean.TRUE.equals(site.getActive()))
                     .orElseThrow(() -> new AccessDeniedException("Select an active worksite"));
             } catch (NumberFormatException ex) {

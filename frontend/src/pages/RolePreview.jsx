@@ -2,25 +2,25 @@ import React, { useState } from 'react';
 import { ArrowUpDown, ArrowUp, ArrowDown, Search } from 'lucide-react';
 import { clientDemos } from './clientDemo';
 
-// Viewers use normal authentication. Only the employee sandbox has demo credentials.
+// Published demo accounts only. Viewers sign in through the normal HR API.
 const shortcuts = [
-  { label: 'Super Admin Viewer', email: 'super.viewer@example.test' },
-  { label: 'HR Admin Viewer', email: 'hr.viewer@example.test' },
+  { label: 'Super Admin Viewer', email: 'super.viewer@demo.example', password: 'ExploreSuper!26' },
+  { label: 'HR Admin Viewer', email: 'hr.viewer@demo.example', password: 'ExploreHR!26' },
   ...clientDemos,
 ];
 
 export function PreviewChoices({ onFill }) {
   return (
-    <section aria-label="Sign-in shortcuts" className="mt-6 border-t border-[#ccbbaa] pt-5">
-      <h3 className="font-semibold text-sm text-[#3d2b1f]">Sign-in shortcuts</h3>
-      <p className="mt-1 text-xs text-[#705442]">Viewers fill in their email, then enter their private password.</p>
+    <section aria-label="Portfolio demo accounts" className="mt-6 border-t border-[#ccbbaa] pt-5">
+      <h3 className="font-semibold text-sm text-[#3d2b1f]">Portfolio demo accounts</h3>
+      <p className="mt-1 text-xs text-[#705442]">Choose Fill in, then Sign in. Both viewer accounts are read-only.</p>
       <div className="mt-2 divide-y divide-[#e3d5c9] rounded-xl border border-[#d9cabc] bg-[#fffbf7] px-3">
         {shortcuts.map(account => (
           <div key={account.email} className="flex items-center justify-between gap-2 py-2.5 text-xs text-[#493224]">
             <div className="min-w-0 space-y-0.5">
               <p className="font-bold">{account.label} <span className="font-normal text-[#705442]">· {account.destination === 'employee-demo' ? 'Demo' : 'View only'}</span></p>
               <p className="select-all break-all">{account.email}</p>
-              {account.destination === 'employee-demo' && <p>Password <code className="select-all font-semibold">{account.password}</code></p>}
+              <p>Password <code className="select-all font-semibold">{account.password}</code></p>
             </div>
             <button type="button" aria-label={'Fill ' + account.label + ' login'} onClick={() => onFill(account)}
               className="shrink-0 rounded-lg bg-[#f4e5df] px-3 py-2.5 font-semibold text-[#8b080b] hover:bg-[#edd2ca] focus-visible:ring-2 focus-visible:ring-primary">Fill in</button>

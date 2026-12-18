@@ -297,6 +297,42 @@ class M1ProvisioningTest {
     }
 
     @Test
+    void publicViewersAreLimitedToTheDemoWorksite() throws Exception {
+        var demo = worksiteRepo.save(com.hrms.entity.Worksite.builder()
+            .name("Demo HR Worksite").latitude(1.0).longitude(2.0).build());
+        var other = worksiteRepo.save(com.hrms.entity.Worksite.builder()
+            .name("Other").latitude(2.0).longitude(3.0).build());
+        unassignedEmp.setWorksite(other);
+        userRepo.save(unassignedEmp);
+        for (boolean global : new boolean[]{true, false}) {
+            String email = (global ? "super" : "hr") + ".viewer@demo.example";
+            var role = global ? Role.RoleName.ROLE_SUPER_ADMIN_VIEWER : Role.RoleName.ROLE_HR_VIEWER;
+            var viewer = userRepo.save(User.builder().email(email).firstName("Portfolio").lastName("Viewer")
+                .active(true).worksite(demo).password(passwordEncoder.encode("Test#2026!"))
+                .roles(new HashSet<>(Set.of(roleRepo.findByName(role).orElseThrow()))).build());
+            String token = "Bearer " + login(email, "Test#2026!");
+            var read = get("/api/v1/admin/users").header("Authorization", token);
+            if (global) read.header("X-Worksite-Id", demo.getId());
+            mockMvc.perform(read).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+            mockMvc.perform(get("/api/v1/admin/users").header("Authorization", token)
+                .header("X-Worksite-Id", other.getId())).andExpect(status().isForbidden());
+            mockMvc.perform(post("/api/v1/admin/users").header("Authorization", token)
+                .header("X-Worksite-Id", demo.getId())).andExpect(status().isForbidden());
+            if (global) {
+                mockMvc.perform(get("/api/v1/super-admin/worksites").header("Authorization", token))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                    .andExpect(jsonPath("$[0].id").value(demo.getId()));
+                for (String path : java.util.List.of("users", "users/unassigned", "corrections"))
+                    mockMvc.perform(get("/api/v1/super-admin/" + path).header("Authorization", token))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+            }
+            viewer.setWorksite(null);
+            userRepo.save(viewer);
+            mockMvc.perform(get("/api/v1/auth/me").header("Authorization", token)).andExpect(status().isUnauthorized());
+        }
+    }
+
+    @Test
     void viewersReadTheSameRecordsAndCannotChangeThem() throws Exception {
         var site = worksiteRepo.save(com.hrms.entity.Worksite.builder()
             .name("Central").latitude(1.0).longitude(2.0).build());

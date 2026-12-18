@@ -64,7 +64,9 @@ public class AttendanceCorrectionController {
 
     @GetMapping("/super-admin/corrections")
     public List<AttendanceCorrection> review() {
-        return corrections.findAll(Sort.by("id").descending());
+        return access.superViewerSite()
+            .map(site -> corrections.findBySiteIdOrderByIdDesc(site.getId()))
+            .orElseGet(() -> corrections.findAll(Sort.by("id").descending()));
     }
 
     @PostMapping("/super-admin/corrections/{id}/{decision}")

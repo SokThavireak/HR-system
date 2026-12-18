@@ -298,7 +298,7 @@ export default function LoginPage({ onLogin, onPreview }) {
             </StaggerItem>
 
             <StaggerItem>
-              <Button type="submit" className="w-full">
+              <Button id="login-submit" type="submit" className="w-full">
                 Sign in
               </Button>
             </StaggerItem>
@@ -306,12 +306,11 @@ export default function LoginPage({ onLogin, onPreview }) {
 
           <StaggerItem>
             <PreviewChoices onFill={account => {
-              const employeeDemo = account.destination === "employee-demo";
               setEmail(account.email);
-              setPassword(employeeDemo ? account.password : "");
+              setPassword(account.password);
               setShowPassword(false);
               setError("");
-              document.getElementById(employeeDemo ? "email" : "password")?.focus();
+              document.getElementById("login-submit")?.focus();
             }} />
           </StaggerItem>
         </ScrollReveal>

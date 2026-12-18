@@ -79,28 +79,26 @@ const signIn = async role => {
 };
 
 test.each([
-  ['Super Admin Viewer', 'super.viewer@example.test'],
-  ['HR Admin Viewer', 'hr.viewer@example.test'],
-])('%s shortcut clears a previous password and uses normal sign-in', async (label, email) => {
+  ['Super Admin Viewer', 'super.viewer@demo.example', 'ExploreSuper!26'],
+  ['HR Admin Viewer', 'hr.viewer@demo.example', 'ExploreHR!26'],
+])('%s displays and fills the public demo credentials for normal sign-in', async (label, email, demoPassword) => {
   await act(async () => { root.render(<App />); });
   expect(host.querySelectorAll('[aria-label^="Fill "]')).toHaveLength(3);
-  expect(host.querySelectorAll('section code')).toHaveLength(1);
+  expect(host.querySelectorAll('section code')).toHaveLength(3);
+  expect(host.textContent).toContain(demoPassword);
+  expect(host.textContent).not.toContain('viewer@example.test');
   await act(async () => { host.querySelector('[aria-label="Fill Employee login"]').click(); });
   const password = host.querySelector('#password');
   expect(password.value).not.toBe('');
   await act(async () => { host.querySelector('[aria-label="Fill ' + label + ' login"]').click(); });
   expect(host.querySelector('#email').value).toBe(email);
-  expect(password.value).toBe('');
+  expect(password.value).toBe(demoPassword);
   expect(password.type).toBe('password');
-  expect(document.activeElement).toBe(password);
+  expect(document.activeElement).toBe(button('Sign in'));
   expect(authService.login).not.toHaveBeenCalled();
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(password, 'typed-in-test');
-    password.dispatchEvent(new Event('input', { bubbles: true }));
-  });
   authService.login.mockRejectedValueOnce(new Error('Invalid credentials'));
   await click('Sign in');
-  expect(authService.login).toHaveBeenCalledWith(email, 'typed-in-test');
+  expect(authService.login).toHaveBeenCalledWith(email, demoPassword);
   expect(localStorage.getItem('hrms_token')).toBeNull();
 });
 
