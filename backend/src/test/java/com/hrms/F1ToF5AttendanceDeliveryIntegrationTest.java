@@ -584,5 +584,14 @@ class F1ToF5AttendanceDeliveryIntegrationTest {
         assertThat(fakeSender.calls.get()).isZero();
         assertThat(reminderRepo.findByAttendanceId(shift.getId()).orElseThrow().getLastOutcomeCode())
             .isEqualTo("SUPPRESSED_USER_INACTIVE");
+
+        // Re-activate employee, then complete checkout -> reminder suppressed (no longer open)
+        empA.setActive(true);
+        userRepo.save(empA);
+        reminderRepo.deleteAll();
+        attendanceService.clockOut(empA.getId(), fixAt(siteA, clock.instant(), "f5-out-suppress"), "WEB");
+        var checkedOutRun = reminderService.processDueReminders("worker-checkedout");
+        assertThat(checkedOutRun.sent()).isZero();
+        assertThat(fakeSender.calls.get()).isZero();
     }
 }

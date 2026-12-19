@@ -100,7 +100,10 @@ export default function WorksiteExceptionsPanel({ superAdmin = false, onOpenActi
                   <td className="py-2.5 pr-3 text-xs font-semibold">{item.nextResponsibleRole?.replace('ROLE_', '')}</td>
                   <td className="py-2.5">
                     {item.canAct ? (
-                      <button type="button" onClick={() => onOpenAction?.(item)}
+                      <button type="button" onClick={() => {
+                        if (onOpenAction) onOpenAction(item);
+                        else document.getElementById('correction-panel')?.scrollIntoView({ behavior: 'smooth' });
+                      }}
                         className="text-xs font-semibold text-[#9a0002] underline">
                         Review
                       </button>

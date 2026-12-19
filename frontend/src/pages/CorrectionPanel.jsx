@@ -39,7 +39,7 @@ export default function CorrectionPanel({ review = false, readOnly = false }) {
     await send(`/${id}/review`, { action, note: note || '' });
   }
 
-  return <section className="mb-6 rounded-2xl bg-[#fffbf7] p-5 text-[#3d2b1f] shadow-sm">
+  return <section id="correction-panel" className="mb-6 rounded-2xl bg-[#fffbf7] p-5 text-[#3d2b1f] shadow-sm">
     <div className="flex items-center justify-between gap-3">
       <h3 className="text-lg font-bold">Attendance corrections</h3>
       <button className="text-sm font-semibold text-[#9a0002]" onClick={refresh}>Refresh</button>
