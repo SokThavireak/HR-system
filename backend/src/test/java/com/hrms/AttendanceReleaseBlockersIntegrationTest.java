@@ -379,6 +379,7 @@ class AttendanceReleaseBlockersIntegrationTest {
 
         // Super Admin A attempts final approval -> MUST be denied (409) and leave attendance unchanged!
         mvc.perform(post("/api/v1/super-admin/corrections/" + correctionId + "/approve")
+                .header("X-Worksite-Id", site.getId())
                 .header("Authorization", tokenA)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
@@ -395,6 +396,7 @@ class AttendanceReleaseBlockersIntegrationTest {
         // Different authorized Super Admin B approves -> succeeds ONCE and applies correction!
         String tokenB = bearer(superAdminB, Role.RoleName.ROLE_SUPER_ADMIN);
         mvc.perform(post("/api/v1/super-admin/corrections/" + correctionId + "/approve")
+                .header("X-Worksite-Id", site.getId())
                 .header("Authorization", tokenB)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
@@ -408,12 +410,72 @@ class AttendanceReleaseBlockersIntegrationTest {
 
         // Repeat approval attempt -> denied (409)
         mvc.perform(post("/api/v1/super-admin/corrections/" + correctionId + "/approve")
+                .header("X-Worksite-Id", site.getId())
                 .header("Authorization", tokenB)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {"note":"Repeat attempt"}
                     """))
             .andExpect(status().isConflict());
+    }
+
+    @Test
+    void attendanceMatrixMasksRowsAndScopesCountsAndDirectAccess() throws Exception {
+        Worksite a = sites.save(Worksite.builder().name("North").active(true).latitude(11.0).longitude(104.0).build());
+        Worksite b = sites.save(Worksite.builder().name("South").active(true).latitude(12.0).longitude(104.0).build());
+        User emp = createUser("911001", Role.RoleName.ROLE_EMPLOYEE, a, null);
+        User other = createUser("911002", Role.RoleName.ROLE_EMPLOYEE, b, null);
+        LocalDate day = LocalDate.of(2026,12,17);
+        for (User u : List.of(emp, other)) {
+            attendanceRepo.save(Attendance.builder().user(u).date(day).clockInTime(day.atTime(8,0))
+                .checkInWorksiteId(u.getWorksite().getId()).clockInNote("private note")
+                .hoursWorked(8.0).status(Attendance.AttendanceStatus.PRESENT).build());
+            mvc.perform(post("/api/v1/employee/attendance/corrections")
+                .header("Authorization", bearer(u, Role.RoleName.ROLE_EMPLOYEE))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"workday":"2026-12-17","start":"08:00","end":"17:00","reason":"private reason"}
+                    """)).andExpect(status().isOk());
+        }
+        String base = "/api/v1/admin/attendance";
+        String global = "/api/v1/super-admin/";
+        String selector = "X-Worksite-Id";
+        String auth = "Authorization";
+        Long foreign = correctionRepo.findBySiteIdOrderByIdDesc(b.getId()).get(0).getId();
+        for (var role : List.of(Role.RoleName.ROLE_HR_VIEWER, Role.RoleName.ROLE_SUPER_ADMIN_VIEWER)) {
+            boolean sup = role == Role.RoleName.ROLE_SUPER_ADMIN_VIEWER;
+            String token = bearer(createUser(sup ? "911003" : "911004", role, a, null), role);
+            mvc.perform(get(base).header(auth, token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].user").doesNotExist())
+                .andExpect(jsonPath("$.content[0].clockInNote").doesNotExist());
+            mvc.perform(get(base + "/corrections").header(auth, token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].reason").doesNotExist())
+                .andExpect(jsonPath("$[0].employeeId").doesNotExist());
+            String exceptions = sup ? global + "exceptions" : base + "/exceptions";
+            mvc.perform(get(exceptions).header(auth, token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.counts.total").value(1))
+                .andExpect(jsonPath("$.items[0].employeeName").doesNotExist())
+                .andExpect(jsonPath("$.items[0].reason").doesNotExist());
+            mvc.perform(get(exceptions + "/correction/" + foreign).header(auth, token)).andExpect(status().isForbidden());
+            mvc.perform(get(exceptions).header(auth, token).header(selector,b.getId())).andExpect(status().isForbidden());
+            mvc.perform(post(base + "/corrections").header(auth, token)).andExpect(status().isForbidden());
+            mvc.perform(put(global+"users/"+emp.getId()+"/worksite").header(auth, token)).andExpect(status().isForbidden());
+        }
+        var role = Role.RoleName.ROLE_SUPER_ADMIN_VIEWER;
+        String unassigned = bearer(createUser("911005", role, null, null), role);
+        for (String path : List.of(global+"corrections",global+"exceptions",base,base+"/exceptions","/api/v1/admin/schedules")) {
+            mvc.perform(get(path).header(auth,unassigned).header(selector,a.getId())).andExpect(status().isForbidden());
+        }
+        role = Role.RoleName.ROLE_SUPER_ADMIN;
+        String root = bearer(createUser("911006", role, null, null), role);
+        mvc.perform(get(global+"exceptions").header(auth,root)).andExpect(status().isForbidden());
+        mvc.perform(get(global+"corrections").header(auth,root).header(selector,a.getId()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].reason").value("private reason"));
+        mvc.perform(get(base+"/summary").header(auth,root).header(selector,a.getId())
+            .param("userId",emp.getId().toString()).param("from",day.toString()).param("to",day.toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalHoursWorked").value(8.0));
     }
 
     @Test

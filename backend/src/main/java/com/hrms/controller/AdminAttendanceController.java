@@ -37,13 +37,20 @@ public class AdminAttendanceController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             Pageable page) {
-        Long site = access.hrSite().getId();
+        Long site = access.attendanceSite().getId();
+        boolean masked = access.attendanceViewer();
+        if (masked && (userId != null || (employeeId != null && !employeeId.isBlank()))) {
+            throw new org.springframework.security.access.AccessDeniedException("Employee filters require HR access");
+        }
         if (employeeId != null && !employeeId.isBlank()) {
             userId = userRepo.findByEmployeeId(employeeId).orElseThrow().getId();
         }
         if (userId != null) access.employee(userId);
         return attendanceRepo.atSite(site, id, userId, from == null ? LocalDate.of(1900, 1, 1) : from,
-            to == null ? LocalDate.of(9999, 12, 31) : to, page).map(AttendanceResponse::from);
+            to == null ? LocalDate.of(9999, 12, 31) : to, page).map(row -> masked
+                ? AttendanceResponse.builder().id(row.getId()).date(row.getDate()).status(row.getStatus())
+                    .checkInWorksiteId(site).build()
+                : AttendanceResponse.from(row));
     }
 
     @HrRead
@@ -64,6 +71,7 @@ public class AdminAttendanceController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) Long userId) {
+        access.attendanceSite();
         StringBuilder csv = new StringBuilder("Employee,Date,Clock In,Clock Out,Hours,Status\n");
         csv.append("Export not fully implemented — use summary endpoint for data");
         return org.springframework.http.ResponseEntity.ok()
@@ -72,13 +80,13 @@ public class AdminAttendanceController {
             .body(csv.toString());
     }
 
-    @HrRead
     @GetMapping("/summary")
     public AttendanceSummary getSummary(
             @RequestParam(required = false) Long userId,
             @RequestParam(required = false) String employeeId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        Long site = access.attendanceSite().getId();
         if (from == null || to == null) {
             LocalDate now = LocalDate.now();
             from = now.withDayOfMonth(1);
@@ -91,11 +99,7 @@ public class AdminAttendanceController {
             return new AttendanceSummary(0.0, 0.0, 0L, 0, 0L, 0L, 0L, 0L, 0, 0, 0, 0, 0, 0);
         }
         access.employee(userId);
-        Double totalHours = attendanceRepo.sumHoursWorked(userId, from, to);
-        Double totalOvertime = attendanceRepo.sumOvertimeByUserAndPeriod(userId, from, to);
-        Long presentDays = attendanceRepo.countPresentDays(userId, from, to);
-        Integer totalLateMinutes = attendanceRepo.sumLateMinutesExcludingLeave(userId, from, to);
-        Long lateDays = attendanceRepo.countLateDaysExcludingLeave(userId, from, to);
+        var totals = attendanceRepo.siteTotals(site, userId, from, to);
 
         long ilDays = leaveRepo.countByUserAndTypeAndDateRange(userId, com.hrms.entity.LeaveRequest.LeaveType.IL, from, to);
         long sickDays = leaveRepo.countByUserAndTypeAndDateRange(userId, com.hrms.entity.LeaveRequest.LeaveType.SICK, from, to);
@@ -104,7 +108,7 @@ public class AdminAttendanceController {
         User user = userRepo.findById(userId).orElseThrow(() -> new RuntimeException("User not found"));
 
         return new AttendanceSummary(
-            totalHours, totalOvertime, presentDays, totalLateMinutes, lateDays,
+            totals.getHours(), totals.getOvertime(), totals.getPresent(), Math.toIntExact(totals.getMinutes()), totals.getLate(),
             ilDays, sickDays, specialDays,
             user.getIlLeaveEntitlement(), (int) ilDays,
             user.getSickLeaveEntitlement(), (int) sickDays,

@@ -190,6 +190,8 @@ class M3TelegramIntegrationTest {
 
     @Test
     void demoFillIsPrivateSingleUseAndBoundToTheSignedLaunch() throws Exception {
+        site.setName("Demo HR Worksite");
+        worksiteRepo.save(site);
         String email = "bot.employee@example.test";
         lina.setEmail(email);
         lina.setEmployeeId("910901");

@@ -184,6 +184,7 @@ public class SuperAdminController {
     @PreAuthorize("hasAnyRole('SUPER_ADMIN','SUPER_ADMIN_VIEWER')")
     @GetMapping("/users")
     public List<Assignment> listAssignable() {
+        if (access.attendanceViewer()) return List.of();
         var users = access.superViewerSite()
             .map(site -> userRepo.findByWorksiteId(site.getId(), org.springframework.data.domain.Pageable.unpaged()).getContent())
             .orElseGet(userRepo::findAll);
@@ -194,7 +195,7 @@ public class SuperAdminController {
     @PreAuthorize("hasAnyRole('SUPER_ADMIN','SUPER_ADMIN_VIEWER')")
     @GetMapping("/users/unassigned")
     public ResponseEntity<List<AdminUserResponse>> listUnassignedUsers() {
-        if (access.superViewerSite().isPresent()) return ResponseEntity.ok(List.of());
+        if (access.attendanceViewer()) return ResponseEntity.ok(List.of());
         return ResponseEntity.ok(
             userRepo.findByWorksiteIsNullOrderByCreatedAtDesc().stream().filter(this::assignable)
                 .map(AdminUserResponse::from)
@@ -202,12 +203,13 @@ public class SuperAdminController {
     }
 
     @PutMapping("/users/{userId}/worksite")
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<AdminUserResponse> assignUserWorksite(@PathVariable Long userId,
                                                                 @RequestBody AssignWorksiteRequest req) {
         if (req.getWorksiteId() == null) {
             throw new IllegalArgumentException("worksiteId is required");
         }
-        User user = userRepo.findById(userId)
+        User user = userRepo.findByIdForUpdate(userId)
             .orElseThrow(() -> new RuntimeException("User not found"));
         Worksite site = worksiteRepo.findById(req.getWorksiteId())
             .orElseThrow(() -> new RuntimeException("Worksite not found"));
@@ -217,10 +219,16 @@ public class SuperAdminController {
         if (!assignable(user)) {
             throw new IllegalArgumentException("Only employee and HR accounts may be assigned");
         }
+        Worksite previous = user.getWorksite();
+        if ("bot.employee@example.test".equalsIgnoreCase(user.getEmail())
+                || "Demo HR Worksite".equals(site.getName())
+                || (previous != null && "Demo HR Worksite".equals(previous.getName()))) {
+            throw new org.springframework.security.access.AccessDeniedException("Demo assignments are isolated");
+        }
         user.setWorksite(site);
         User saved = userRepo.save(user);
-        activityLogService.log("Assigned " + saved.getFirstName() + " " + saved.getLastName()
-            + " to worksite " + site.getName(), "WORKSITE");
+        activityLogService.log("Actor " + access.actor().getId() + " assigned user " + saved.getId()
+            + " from " + (previous == null ? "unassigned" : previous.getId()) + " to " + site.getId(), "WORKSITE");
         return ResponseEntity.ok(AdminUserResponse.from(saved));
     }
 

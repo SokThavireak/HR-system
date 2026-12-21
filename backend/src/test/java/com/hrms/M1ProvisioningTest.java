@@ -223,10 +223,12 @@ class M1ProvisioningTest {
         org.junit.jupiter.api.Assertions.assertTrue(attendanceRepo.findByUserIdAndDate(employee.getId(), day).isEmpty());
         String approve = review + "/" + id + "/approve";
         mockMvc.perform(post(approve).header("Authorization", hr)).andExpect(status().isForbidden());
-        mockMvc.perform(post(approve).header("Authorization", root))
+        mockMvc.perform(post(approve).header("Authorization", root)).andExpect(status().isForbidden());
+        mockMvc.perform(post(approve).header("Authorization", root).header("X-Worksite-Id", siteBId)).andExpect(status().isForbidden());
+        mockMvc.perform(post(approve).header("Authorization", root).header("X-Worksite-Id", siteAId))
             .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"))
             .andExpect(jsonPath("$.deciderId").isNumber()).andExpect(jsonPath("$.requesterId").isNumber());
-        mockMvc.perform(post(approve).header("Authorization", root)).andExpect(status().isConflict());
+        mockMvc.perform(post(approve).header("Authorization", root).header("X-Worksite-Id", siteAId)).andExpect(status().isConflict());
         var row = attendanceRepo.findByUserIdAndDate(employee.getId(), day).orElseThrow();
         org.junit.jupiter.api.Assertions.assertEquals(1.0, row.getOvertimeHours());
         org.junit.jupiter.api.Assertions.assertEquals("CORRECTION", row.getSource());
@@ -348,7 +350,9 @@ class M1ProvisioningTest {
             for (String path : java.util.List.of("super-admin/worksites", "super-admin/users",
                     "super-admin/users/unassigned", "super-admin/corrections")) {
                 var result = mockMvc.perform(get("/api/v1/" + path).header("Authorization", token));
-                if (global) {
+                if (global && path.startsWith("super-admin/users")) {
+                    result.andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+                } else if (global && !path.endsWith("/corrections")) {
                     String adminData = mockMvc.perform(get("/api/v1/" + path)
                         .header("Authorization", "Bearer " + superAdminToken)).andExpect(status().isOk())
                         .andReturn().getResponse().getContentAsString();
@@ -361,9 +365,14 @@ class M1ProvisioningTest {
                     "admin/leaves", "admin/payroll", "admin/performance", "activity/recent")) {
                 var request = get("/api/v1/" + path).header("Authorization", token);
                 if (global) request.header("X-Worksite-Id", site.getId());
+                if (global && (path.startsWith("admin/attendance") || path.endsWith("/stats") || path.equals("admin/users"))) {
+                    mockMvc.perform(request).andExpect(status().isForbidden());
+                    continue;
+                }
                 var result = mockMvc.perform(request).andExpect(status().isOk());
                 if (path.equals("admin/users"))
-                    result.andExpect(jsonPath("$.content[0].email").value(unassignedEmp.getEmail()));
+                    result.andExpect(jsonPath("$.content[0].email").doesNotExist())
+                        .andExpect(jsonPath("$.content[0].baseSalary").doesNotExist());
             }
             mockMvc.perform(get("/api/v1/admin/users").header("Authorization", token)
                 .header("X-Worksite-Id", site.getId() + 10)).andExpect(status().isForbidden());

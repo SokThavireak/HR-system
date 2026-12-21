@@ -9,7 +9,6 @@ import com.hrms.entity.Worksite;
 import com.hrms.repository.*;
 import com.hrms.service.*;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -181,8 +180,12 @@ public class AttendanceCorrectionController {
     @HrRead
     @GetMapping("/admin/attendance/corrections")
     public List<AttendanceCorrectionResponse> history() {
-        return corrections.findBySiteIdOrderByIdDesc(access.hrSite().getId())
-            .stream().map(AttendanceCorrectionResponse::from).toList();
+        Long site = access.attendanceSite().getId();
+        boolean masked = access.attendanceViewer();
+        return corrections.findBySiteIdOrderByIdDesc(site).stream()
+            .map(c -> masked ? AttendanceCorrectionResponse.builder()
+                .id(c.getId()).siteId(site).workday(c.getWorkday()).status(c.getStatus())
+                .stageLabel(c.stageLabel()).build() : AttendanceCorrectionResponse.from(c)).toList();
     }
 
     @PostMapping("/admin/attendance/corrections")
@@ -277,10 +280,7 @@ public class AttendanceCorrectionController {
 
     @GetMapping("/super-admin/corrections")
     public List<AttendanceCorrectionResponse> review() {
-        List<AttendanceCorrection> list = access.superViewerSite()
-            .map(site -> corrections.findBySiteIdOrderByIdDesc(site.getId()))
-            .orElseGet(() -> corrections.findAll(Sort.by("id").descending()));
-        return list.stream().map(AttendanceCorrectionResponse::from).toList();
+        return history();
     }
 
     @PostMapping("/super-admin/corrections/{id}/{decision}")
@@ -290,6 +290,9 @@ public class AttendanceCorrectionController {
             @PathVariable String decision,
             @RequestBody(required = false) DecisionRequest body) {
         AttendanceCorrection c = corrections.findByIdForUpdate(id).orElseThrow();
+        if (!access.attendanceSite().getId().equals(c.getSiteId())) {
+            throw new AccessDeniedException("Correction belongs to another worksite");
+        }
         Long actor = access.actor().getId();
         if (!"PENDING".equals(c.getStatus())
                 || actor.equals(c.getRequesterId())

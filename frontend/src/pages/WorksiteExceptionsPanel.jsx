@@ -7,7 +7,7 @@ const badgeStyles = {
   PENDING: 'bg-[#e0f2fe] text-[#075985]',
 };
 
-export default function WorksiteExceptionsPanel({ superAdmin = false, onOpenAction }) {
+export default function WorksiteExceptionsPanel({ superAdmin = false, onOpenAction, siteId }) {
   const endpoint = superAdmin ? '/super-admin/exceptions' : '/admin/attendance/exceptions';
   const [view, setView] = useState(null);
   const [dateFilter, setDateFilter] = useState('');
@@ -18,14 +18,17 @@ export default function WorksiteExceptionsPanel({ superAdmin = false, onOpenActi
     setLoading(true);
     setError('');
     try {
-      const { data } = await api.get(endpoint, { params: dateFilter ? { date: dateFilter } : {} });
+      const { data } = await api.get(endpoint, {
+        params: dateFilter ? { date: dateFilter } : {},
+        headers: siteId ? { 'X-Worksite-Id': String(siteId) } : {},
+      });
       setView(data);
     } catch (err) {
       setError(err.message || 'Unable to load worksite exceptions');
     } finally {
       setLoading(false);
     }
-  }, [endpoint, dateFilter]);
+  }, [endpoint, dateFilter, siteId]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -38,7 +41,7 @@ export default function WorksiteExceptionsPanel({ superAdmin = false, onOpenActi
         <div>
           <h3 className="text-lg font-bold">Daily worksite exceptions</h3>
           <p className="text-xs text-[#735c49]">
-            Scope: {view?.scopedWorksiteName || (superAdmin ? 'All Worksites' : 'Assigned Worksite')}
+            Scope: {view?.scopedWorksiteName || (superAdmin ? 'Selected Worksite' : 'Assigned Worksite')}
             {dateFilter ? ` · Workday ${dateFilter}` : ' · All open dates'}
           </p>
         </div>
@@ -99,7 +102,7 @@ export default function WorksiteExceptionsPanel({ superAdmin = false, onOpenActi
               {items.map(item => (
                 <tr key={item.exceptionKey} className="border-b border-[#f0e6dc]">
                   <td className="py-2.5 pr-3 font-medium">
-                    {item.employeeName} <span className="text-xs text-[#735c49]">({item.employeeId})</span>
+                    {item.employeeName || item.exceptionKey} {item.employeeId && <span className="text-xs text-[#735c49]">({item.employeeId})</span>}
                   </td>
                   <td className="py-2.5 pr-3">{item.worksiteName}</td>
                   <td className="py-2.5 pr-3">{item.workday}</td>

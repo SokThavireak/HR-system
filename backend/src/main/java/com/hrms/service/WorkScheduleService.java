@@ -140,7 +140,7 @@ public class WorkScheduleService {
     }
 
     public List<WorkSchedule> listForSite(LocalDate from, LocalDate to) {
-        Long siteId = siteAccess.hrSite().getId();
+        Long siteId = siteAccess.attendanceSite().getId();
         if (from != null && to != null) {
             return scheduleRepo.findByWorksiteIdAndActiveTrueAndStartDateBetweenOrderByStartDateDescStartTimeAsc(
                 siteId, from, to);

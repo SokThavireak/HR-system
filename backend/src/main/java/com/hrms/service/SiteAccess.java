@@ -65,6 +65,24 @@ public class SiteAccess {
         return site;
     }
 
+    public boolean attendanceViewer() {
+        User user = actor();
+        return onlyRole(user, RoleName.ROLE_HR_VIEWER) || onlyRole(user, RoleName.ROLE_SUPER_ADMIN_VIEWER);
+    }
+
+    // Attendance never inherits the global provisioning scope of the Super Admin console.
+    public Worksite attendanceSite() {
+        User user = actor();
+        if (onlyRole(user, RoleName.ROLE_SUPER_ADMIN_VIEWER)) {
+            Worksite assigned = user.getWorksite();
+            if (assigned == null || !Boolean.TRUE.equals(assigned.getActive())) {
+                throw new AccessDeniedException("Active viewer assignment required");
+            }
+            if (request.getHeader("X-Worksite-Id") == null) return assigned;
+        }
+        return hrSite();
+    }
+
     public Long logSiteId() {
         User user = actor();
         if (onlyRole(user, RoleName.ROLE_SUPER_ADMIN)) {

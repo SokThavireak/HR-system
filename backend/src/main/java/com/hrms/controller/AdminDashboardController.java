@@ -27,7 +27,7 @@ public class AdminDashboardController {
     @HrRead
     @GetMapping("/dashboard/stats")
     public Map<String, Object> getStats() {
-        Long site = access.hrSite().getId();
+        Long site = access.attendanceSite().getId();
         var role = com.hrms.entity.Role.RoleName.ROLE_EMPLOYEE;
         long totalEmployees = userRepo.countByWorksiteIdAndActiveTrueAndRoles_Name(site, role);
 
@@ -41,6 +41,9 @@ public class AdminDashboardController {
             ? BigDecimal.valueOf(presentDays * 100.0 / totalSlots).setScale(1, RoundingMode.HALF_UP).doubleValue()
             : 0.0;
 
+        if (access.attendanceViewer()) {
+            return Map.of("totalEmployees", totalEmployees, "attendanceRate", attendanceRate);
+        }
         return Map.of(
             "totalEmployees", totalEmployees,
             "attendanceRate", attendanceRate,

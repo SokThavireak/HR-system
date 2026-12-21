@@ -81,7 +81,7 @@ public class AttendanceExceptionService {
 
     @Transactional(readOnly = true)
     public ExceptionsView listForAdminSite(LocalDate dateFilter) {
-        Worksite site = siteAccess.hrSite();
+        Worksite site = siteAccess.attendanceSite();
         User actor = siteAccess.actor();
         boolean readOnly = SiteAccess.onlyRole(actor, RoleName.ROLE_HR_VIEWER)
             || SiteAccess.onlyRole(actor, RoleName.ROLE_SUPER_ADMIN_VIEWER);
@@ -99,23 +99,7 @@ public class AttendanceExceptionService {
 
     @Transactional(readOnly = true)
     public ExceptionsView listForSuperAdmin(LocalDate dateFilter) {
-        User actor = siteAccess.actor();
-        boolean readOnly = SiteAccess.onlyRole(actor, RoleName.ROLE_SUPER_ADMIN_VIEWER);
-        boolean isSuperAdmin = SiteAccess.onlyRole(actor, RoleName.ROLE_SUPER_ADMIN);
-        Optional<Worksite> viewerSite = siteAccess.superViewerSite();
-
-        Instant now = clock.instant();
-        List<Attendance> openScheduled = viewerSite.isPresent()
-            ? attendanceRepo.findOpenScheduledAtSite(viewerSite.get().getId())
-            : attendanceRepo.findAllOpenScheduled();
-        List<AttendanceCorrection> pendingCorrections = viewerSite.isPresent()
-            ? correctionRepo.findBySiteIdAndStatusInOrderByIdDesc(viewerSite.get().getId(), ACTIONABLE_CORRECTION_STATUSES)
-            : correctionRepo.findByStatusInOrderByIdDesc(ACTIONABLE_CORRECTION_STATUSES);
-
-        return buildView(
-            viewerSite.map(Worksite::getId).orElse(null),
-            viewerSite.map(Worksite::getName).orElse("All Worksites"),
-            openScheduled, pendingCorrections, now, dateFilter, false, isSuperAdmin, readOnly);
+        return listForAdminSite(dateFilter);
     }
 
     @Transactional(readOnly = true)
@@ -126,12 +110,7 @@ public class AttendanceExceptionService {
         boolean isSuperAdmin = SiteAccess.onlyRole(actor, RoleName.ROLE_SUPER_ADMIN);
         boolean isHrAdmin = SiteAccess.onlyRole(actor, RoleName.ROLE_HR_ADMIN);
 
-        Long allowedSiteId;
-        if (superAdminEndpoint) {
-            allowedSiteId = siteAccess.superViewerSite().map(Worksite::getId).orElse(null);
-        } else {
-            allowedSiteId = siteAccess.hrSite().getId();
-        }
+        Long allowedSiteId = siteAccess.attendanceSite().getId();
 
         String normalized = type != null ? type.trim().toUpperCase(Locale.ROOT) : "";
         if ("OVERDUE_OPEN_SHIFT".equals(normalized) || "SHIFT".equals(normalized)) {
@@ -213,21 +192,21 @@ public class AttendanceExceptionService {
             "SHIFT-" + row.getId(),
             "OVERDUE_OPEN_SHIFT",
             row.getId(),
-            row.getUser().getId(),
-            row.getUser().getEmployeeId(),
-            row.getUser().getFirstName() + " " + row.getUser().getLastName(),
+            readOnly ? null : row.getUser().getId(),
+            readOnly ? null : row.getUser().getEmployeeId(),
+            readOnly ? null : row.getUser().getFirstName() + " " + row.getUser().getLastName(),
             siteId,
             siteName,
             row.getDate(),
-            row.getClockInTime(),
+            readOnly ? null : row.getClockInTime(),
             null,
-            row.getScheduledEndAt(),
-            row.overdueCutoffAt(),
-            "Scheduled shift remains open past checkout grace period",
+            readOnly ? null : row.getScheduledEndAt(),
+            readOnly ? null : row.overdueCutoffAt(),
+            readOnly ? null : "Scheduled shift remains open past checkout grace period",
             "OVERDUE_OPEN",
             "ROLE_HR_ADMIN",
             !readOnly && (isHrAdmin || isSuperAdmin),
-            "/admin/attendance/corrections"
+            readOnly ? null : "/admin/attendance/corrections"
         );
     }
 
@@ -251,21 +230,21 @@ public class AttendanceExceptionService {
             "CORR-" + c.getId(),
             type,
             c.getId(),
-            c.getUserId(),
-            c.getEmployeeId(),
-            empName,
+            readOnly ? null : c.getUserId(),
+            readOnly ? null : c.getEmployeeId(),
+            readOnly ? null : empName,
             c.getSiteId(),
             siteName,
             c.getWorkday() != null ? c.getWorkday() : (c.getAfterIn() != null ? c.getAfterIn().toLocalDate() : null),
-            c.getAfterIn(),
-            c.getAfterOut(),
+            readOnly ? null : c.getAfterIn(),
+            readOnly ? null : c.getAfterOut(),
             null,
             null,
-            c.getReason(),
+            readOnly ? null : c.getReason(),
             c.getStatus(),
             nextRole,
             canAct,
-            actionPath
+            readOnly ? null : actionPath
         );
     }
 }

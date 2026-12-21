@@ -232,6 +232,9 @@ public class TelegramService {
     }
 
     static void requireEmployee(User user) {
+        if (DEMO_EMAIL.equalsIgnoreCase(user.getEmail()) && !demoSite(user)) {
+            throw new AccessDeniedException("Demo site required");
+        }
         if (!Boolean.TRUE.equals(user.getActive())
                 || !SiteAccess.onlyRole(user, com.hrms.entity.Role.RoleName.ROLE_EMPLOYEE))
             throw new AccessDeniedException("Active employee required");
@@ -292,10 +295,16 @@ public class TelegramService {
 
     public record LoginResult(long telegramId, String firstName) {}
 
+    private static boolean demoSite(User user) {
+        return user.getWorksite() != null && Boolean.TRUE.equals(user.getWorksite().getActive())
+            && "Demo HR Worksite".equals(user.getWorksite().getName());
+    }
+
     private Optional<User> demoEmployee(VerifiedTelegramUser verified) {
         return demoAccess.findByTelegramUserId(verified.telegramUserId())
             .flatMap(grant -> userRepo.findById(grant.getUserId()))
             .filter(user -> DEMO_EMAIL.equals(user.getEmail()) && "910901".equals(user.getEmployeeId()))
+            .filter(TelegramService::demoSite)
             .filter(user -> Boolean.TRUE.equals(user.getActive())
                 && SiteAccess.onlyRole(user, com.hrms.entity.Role.RoleName.ROLE_EMPLOYEE));
     }

@@ -209,6 +209,7 @@ class F1ToF5AttendanceDeliveryIntegrationTest {
                 """)).andExpect(status().isOk());
         assertThat(attendanceRepo.findById(lunch.getId()).orElseThrow().awaitingReturn()).isTrue();
         mockMvc.perform(post("/api/v1/super-admin/corrections/" + id + "/approve")
+                .header("X-Worksite-Id", siteA.getId())
             .header("Authorization","Bearer " + superToken)).andExpect(status().isOk());
         var corrected = attendanceRepo.findById(lunch.getId()).orElseThrow();
         assertThat(corrected.awaitingReturn()).isFalse();
@@ -650,6 +651,7 @@ class F1ToF5AttendanceDeliveryIntegrationTest {
         Callable<Integer> approveCall = () -> {
             gate.await();
             return mockMvc.perform(post("/api/v1/super-admin/corrections/" + corrId + "/approve")
+                .header("X-Worksite-Id", siteA.getId())
                     .header("Authorization", "Bearer " + superToken)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("{\"note\":\"Approved missing punch\"}"))

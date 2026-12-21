@@ -19,7 +19,9 @@ public class CustomUserDetailsService implements UserDetailsService {
     // Published portfolio credentials must never authenticate a writer or an unscoped viewer.
     private static final java.util.Map<String, RoleName> PORTFOLIO_LOGINS = java.util.Map.of(
         "super.viewer@demo.example", RoleName.ROLE_SUPER_ADMIN_VIEWER,
-        "hr.viewer@demo.example", RoleName.ROLE_HR_VIEWER);
+        "hr.viewer@demo.example", RoleName.ROLE_HR_VIEWER,
+        "bot.employee@example.test", RoleName.ROLE_EMPLOYEE,
+        "employee@demo.example", RoleName.ROLE_EMPLOYEE);
 
     @Override
     public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {

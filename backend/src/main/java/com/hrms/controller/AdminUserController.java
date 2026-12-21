@@ -53,15 +53,25 @@ public class AdminUserController {
     @GetMapping
     public ResponseEntity<Page<AdminUserResponse>> getUsers(@RequestParam(defaultValue = "") String search, Pageable page) {
         String term = "%" + search.trim().toLowerCase(java.util.Locale.ROOT) + "%";
-        return ResponseEntity.ok(userRepo.employees(access.hrSite().getId(), Role.RoleName.ROLE_EMPLOYEE,
-            term, page).map(AdminUserResponse::from));
+        boolean masked = access.attendanceViewer();
+        if (masked && !search.isBlank()) {
+            throw new org.springframework.security.access.AccessDeniedException("Employee search requires HR access");
+        }
+        return ResponseEntity.ok(userRepo.employees(access.attendanceSite().getId(), Role.RoleName.ROLE_EMPLOYEE,
+            term, page).map(user -> masked ? maskedEmployee(user) : AdminUserResponse.from(user)));
     }
 
     @HrRead
     @GetMapping("/{id}")
     public ResponseEntity<AdminUserResponse> getUser(@PathVariable Long id) {
-        User user = access.employee(id);
-        return ResponseEntity.ok(AdminUserResponse.from(user));
+        User user = com.hrms.service.SiteAccess.requireEmployee(userRepo.findById(id).orElseThrow(),
+            access.attendanceSite().getId());
+        return ResponseEntity.ok(access.attendanceViewer() ? maskedEmployee(user) : AdminUserResponse.from(user));
+    }
+
+    private AdminUserResponse maskedEmployee(User user) {
+        return AdminUserResponse.builder().active(user.getActive())
+            .worksite(com.hrms.dto.WorksiteSummaryResponse.from(user.getWorksite())).build();
     }
 
     private void validateEmployeeFields(CreateUserRequest req) {

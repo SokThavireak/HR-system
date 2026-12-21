@@ -62,7 +62,26 @@ public interface AttendanceRepository extends JpaRepository<Attendance, Long> {
     @Query("SELECT COUNT(a) FROM Attendance a WHERE a.user.id = :userId AND a.date BETWEEN :from AND :to AND a.lateMinutes > 0 AND a.status <> 'ON_LEAVE'")
     Long countLateDaysExcludingLeave(@Param("userId") Long userId, @Param("from") LocalDate from, @Param("to") LocalDate to);
 
-    @Query("SELECT COUNT(a) FROM Attendance a WHERE a.user.worksite.id = :site AND a.date BETWEEN :from AND :to AND a.status IN ('PRESENT', 'LATE')")
+    interface SiteTotals {
+        Double getHours();
+        Double getOvertime();
+        Long getPresent();
+        Long getMinutes();
+        Long getLate();
+    }
+
+    @Query("""
+        select coalesce(sum(a.hoursWorked),0) as hours, coalesce(sum(a.overtimeHours),0) as overtime,
+          count(case when a.status = 'PRESENT' then 1 end) as present,
+          coalesce(sum(case when a.status <> 'ON_LEAVE' then a.lateMinutes else 0 end),0) as minutes,
+          count(case when a.status <> 'ON_LEAVE' and a.lateMinutes > 0 then 1 end) as late
+        from Attendance a where coalesce(a.checkInWorksiteId,a.user.worksite.id) = :site
+          and a.user.id = :userId and a.date between :start and :end
+        """)
+    SiteTotals siteTotals(@Param("site") Long site, @Param("userId") Long userId,
+        @Param("start") LocalDate start, @Param("end") LocalDate end);
+
+    @Query("SELECT COUNT(a) FROM Attendance a WHERE coalesce(a.checkInWorksiteId,a.user.worksite.id) = :site AND a.date BETWEEN :from AND :to AND a.status IN ('PRESENT', 'LATE')")
     long countByStatus(@Param("site") Long site, @Param("from") LocalDate from, @Param("to") LocalDate to);
 
     Long countByUserIdAndStatusAndDateBetween(Long userId, Attendance.AttendanceStatus status, LocalDate from, LocalDate to);

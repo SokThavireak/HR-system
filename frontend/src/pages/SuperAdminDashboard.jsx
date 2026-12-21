@@ -292,8 +292,11 @@ export default function SuperAdminDashboard({ user, onLogout }) {
         </div>
 
         <div className="rounded-2xl p-6 shadow-md" style={{ background: '#fffbf7' }}>
-          <WorksiteExceptionsPanel superAdmin />
-          <CorrectionPanel review readOnly={isReadOnly} />
+          {target && <div key={target.id}>
+            <h2 className="mb-3 font-bold">Attendance · {target.name}</h2>
+            <WorksiteExceptionsPanel superAdmin siteId={target.id} />
+            <CorrectionPanel review readOnly={isReadOnly} siteId={target.id} />
+          </div>}
           <h2 className="mb-3 mt-6 text-lg font-bold">Site assignments ({unassigned.length})</h2>
           {unassigned.length === 0 ? (
             <p className="text-sm" style={{ color: '#8b7355' }}>

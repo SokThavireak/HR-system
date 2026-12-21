@@ -19,14 +19,18 @@ import java.util.List;
 public class WorkScheduleController {
 
     private final WorkScheduleService scheduleService;
+    private final com.hrms.service.SiteAccess access;
 
     @HrRead
     @GetMapping
     public ResponseEntity<List<WorkScheduleResponse>> list(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        return ResponseEntity.ok(
-            scheduleService.listForSite(from, to).stream().map(WorkScheduleResponse::from).toList());
+        boolean masked = access.attendanceViewer();
+        return ResponseEntity.ok(scheduleService.listForSite(from, to).stream().map(s -> masked
+            ? WorkScheduleResponse.builder().id(s.getId()).worksiteId(s.getWorksite().getId())
+                .startDate(s.getStartDate()).endDate(s.getEndDate()).active(s.getActive()).build()
+            : WorkScheduleResponse.from(s)).toList());
     }
 
     @PostMapping

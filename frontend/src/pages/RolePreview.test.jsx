@@ -143,6 +143,7 @@ test('Super Admin Viewer uses existing GETs and the same disabled console and ma
   expect(requests().map(r => r.url)).toEqual(expect.arrayContaining([
     '/super-admin/worksites', '/super-admin/users', '/super-admin/corrections',
   ]));
+  expect(requests().find(r => r.url === '/super-admin/corrections').headers['X-Worksite-Id']).toBe('72');
   await click('Open HR dashboard');
   await click('User Management');
   expect(host.textContent).toContain('Current Employee');
