@@ -101,33 +101,8 @@ public class WorkScheduleService {
         Worksite worksite = existing.getWorksite();
         ValidatedWindow window = validateAndBuildWindow(input, worksite);
 
-        // Enforce post-check-in edit rule:
-        // If attendance already exists for this schedule:
-        //  - Closed shift: no schedule edits permitted (use audited correction instead).
-        //  - Open shift: start date/time and worksite cannot be changed; end time must be after check-in.
-        //    Update the open attendance row's scheduledEndAt & graceMinutes so cutoff stays consistent.
-        List<Attendance> linkedRows = attendanceRepo.findByScheduleId(existing.getId());
-        if (!linkedRows.isEmpty()) {
-            Attendance row = linkedRows.get(0);
-            if (row.getClockOutTime() != null) {
-                throw new IllegalStateException(
-                    "Cannot edit a schedule after checkout is completed. Submit an attendance correction instead.");
-            }
-            if (!Objects.equals(existing.getStartDate(), input.startDate())
-                    || !Objects.equals(existing.getStartTime(), input.startTime())) {
-                throw new IllegalStateException(
-                    "Cannot change shift start date or time after the employee has checked in.");
-            }
-            if (row.getClockInAt() != null && !window.endAt().isAfter(row.getClockInAt())) {
-                throw new IllegalArgumentException("Updated shift end must be after the recorded check-in time.");
-            }
-            if (input.cutoffInclusive() != null
-                    && input.cutoffInclusive() != Boolean.TRUE.equals(existing.getCutoffInclusive())) {
-                throw new IllegalStateException("Cannot change the deadline rule after check-in");
-            }
-            row.setScheduledEndAt(window.endAt());
-            row.setGraceMinutes(window.graceMinutes());
-            attendanceRepo.save(row);
+        if (!attendanceRepo.findByScheduleId(existing.getId()).isEmpty()) {
+            throw new IllegalStateException("The schedule is locked after check-in. Submit a correction instead.");
         }
 
         List<WorkSchedule> overlaps = scheduleRepo.findOverlapping(

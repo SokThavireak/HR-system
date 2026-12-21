@@ -207,6 +207,8 @@ const EmployeeDashboard = ({ user, onLogout, demo = false }) => {
           ...(prev || {}),
           id: data.attendanceId,
           date: data.workday,
+          awaitingReturn: data.awaitingReturn,
+          returnAt: data.returnAt,
           clockInTime: data.clockInTime,
           clockOutTime: data.clockOutTime,
           checkInWorksiteName: data.worksite,
@@ -230,7 +232,7 @@ const EmployeeDashboard = ({ user, onLogout, demo = false }) => {
     setClockBusy(true);
     try {
       const locationPayload = demo ? null : await captureFreshLocation();
-      if (!todayRecord?.clockInTime) {
+      if (!todayRecord?.clockInTime || todayRecord?.awaitingReturn) {
         const { data } = await employeeService.clockIn(locationPayload);
         setTodayRecord(data);
         if (typeof employeeService.getAttendanceStatus === "function") {
@@ -323,7 +325,7 @@ const EmployeeDashboard = ({ user, onLogout, demo = false }) => {
   };
 
   const isClockedIn = todayRecord?.clockInTime && !todayRecord?.clockOutTime;
-  const isDoneToday = todayRecord?.clockInTime && todayRecord?.clockOutTime;
+  const isDoneToday = Boolean(todayRecord?.clockInTime && todayRecord?.clockOutTime && !todayRecord?.awaitingReturn);
   const handleLogout = () => {
     if (typeof onLogout === "function") {
       onLogout();
@@ -525,17 +527,18 @@ const EmployeeDashboard = ({ user, onLogout, demo = false }) => {
                       >
                         {isDoneToday ? <Icon name="check" size={32} /> : <Icon name="clock" size={32} />}
                         <span className="text-[10px] font-bold uppercase tracking-wider">
-                          {isClockedIn ? "Clock Out" : isDoneToday ? "Done ✓" : "Clock In"}
+                          {todayRecord?.awaitingReturn ? "Return from lunch" : isClockedIn ? "Clock Out" : isDoneToday ? "Done ✓" : "Clock In"}
                         </span>
                       </button>
 
                       <p className="mt-6 text-sm text-white/60">
                         {todayRecord?.clockInTime ? `In: ${new Date(todayRecord.clockInTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Not clocked in yet"}
+                        {todayRecord?.returnAt && ` · Returned: ${new Date(todayRecord.returnAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",timeZone:todayRecord.worksiteTimezone})}`}
                         {todayRecord?.clockOutTime ? ` · Out: ${new Date(todayRecord.clockOutTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}
                       </p>
                       {receipt && (
                         <p className="mt-1 text-xs text-white/80">
-                          {receipt.state === "NO_HISTORY"
+                          {receipt.awaitingReturn ? "Lunch checkout saved · Check in when you return" : receipt.state === "NO_HISTORY"
                             ? receipt.message
                             : `Receipt: ${receipt.state === "CHECKED_IN" ? "Open shift" : "Checked out"} · Workday ${receipt.workday} · ${receipt.worksite || "Assigned site"}`}
                         </p>
@@ -808,6 +811,7 @@ const EmployeeDashboard = ({ user, onLogout, demo = false }) => {
                             <div>
                               <p className="text-sm font-semibold" style={{ color: "#3d2b1f" }}>{ps.payPeriodStart} — {ps.payPeriodEnd}</p>
                               <p className="text-xs mt-0.5" style={{ color: "#8b7355" }}>Net: <strong style={{ color: "#15803d" }}>${ps.netSalary}</strong> · Gross: ${ps.grossSalary}</p>
+                              {ps.overtimePay != null && <p className="text-xs">OT {ps.overtimeHours} h · ${ps.overtimePay} · Unpaid outings −${ps.outingDeduction || 0}</p>}
                             </div>
                             <StatusBadge status={ps.status === "PAID" ? "APPROVED" : "PENDING"} />
                           </div>

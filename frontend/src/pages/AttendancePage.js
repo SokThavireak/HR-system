@@ -1,6 +1,7 @@
 import CorrectionPanel from "./CorrectionPanel";
 import WorksiteExceptionsPanel from "./WorksiteExceptionsPanel";
-import OvertimePanel from "./OvertimePanel";
+import DayRequests from "./DayRequests";
+import ShiftTemplates from "./ShiftTemplates";
 import WorkSchedulePanel from "./WorkSchedulePanel";
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import { attendanceService } from "../services/attendanceService";
@@ -407,8 +408,9 @@ const AttendancePage = ({ showSidebar = true, standalone = false, admin = false,
   return (
     <div className={wrapperClass}>
       {!isEmployee && <WorksiteExceptionsPanel />}
+      {admin && !isReadOnly && <ShiftTemplates />}
       {!isEmployee && <WorkSchedulePanel readOnly={isReadOnly} />}
-      {!isReadOnly && (isEmployee || admin) && <OvertimePanel employee={isEmployee} />}
+      {!isReadOnly && (isEmployee || admin) && <DayRequests employee={isEmployee} />}
       {!isEmployee && <CorrectionPanel readOnly={isReadOnly} />}
       <ToastContainer toasts={toasts} onRemove={removeToast} />
 
@@ -807,6 +809,8 @@ const AttendancePage = ({ showSidebar = true, standalone = false, admin = false,
                           </TableCell>
                           <TableCell className="font-medium" style={{ color: "#ef4444" }}>
                             {r.clockOutTime ? r.clockOutTime.slice(11, 16) : "—"}
+                            {r.lunchOut && <div className="text-xs">Lunch {new Date(r.lunchOut).toLocaleTimeString('en-GB', {timeZone:r.worksiteTimezone, hour:'2-digit', minute:'2-digit'})}
+                              {' – '}{r.returnAt ? new Date(r.returnAt).toLocaleTimeString('en-GB', {timeZone:r.worksiteTimezone, hour:'2-digit', minute:'2-digit'}) : r.missingReturn ? 'Missing return' : 'On break'}</div>}
                           </TableCell>
                           <TableCell className="font-semibold">{r.hoursWorked != null ? r.hoursWorked : "—"}</TableCell>
                           <TableCell><StatusBadge status={r.status} /></TableCell>

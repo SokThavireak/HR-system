@@ -9,7 +9,7 @@ function duration(minutes) {
   return [Math.floor(minutes / 60) ? Math.floor(minutes / 60) + 'h' : '', minutes % 60 ? minutes % 60 + 'm' : ''].filter(Boolean).join(' ');
 }
 
-export default function OvertimePanel({ employee }) {
+export default function OvertimePanel({ employee, automatic = false }) {
   const path = employee ? '/employee/overtime' : '/admin/overtime';
   const [rows, setRows] = useState([]);
   const [message, setMessage] = useState('');
@@ -41,7 +41,7 @@ export default function OvertimePanel({ employee }) {
     setMessage('');
     try {
       if (id) {
-        await api.post(path + '/' + id + '/decision', { status, note: raw.note.trim() });
+        await api.post(path + '/' + id + '/decision', { status, note: raw.note.trim(), version: rows.find(r => r.id === id)?.version });
       } else {
         await api.post(path, { workday: raw.workday, minutes: Number(raw.minutes), reason: raw.reason.trim() });
       }
@@ -61,12 +61,12 @@ export default function OvertimePanel({ employee }) {
   return (
     <section className="mb-6 rounded-2xl bg-[#fffbf7] p-5 text-[#3d2b1f] shadow-sm" aria-label="Overtime requests">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-lg font-bold">{employee ? 'Request overtime' : 'Overtime requests'}</h3>
+        <h3 className="text-lg font-bold">{employee ? automatic ? 'My overtime' : 'Request overtime' : 'Overtime requests'}</h3>
         <button type="button" className="text-sm font-semibold text-[#9a0002]" disabled={loading || busy}
           onClick={() => { setMessage(''); load(); }}>Refresh requests</button>
       </div>
-      <p className="text-xs text-[#735c49]">Use the date the shift starts. Approval leaves recorded hours and payroll unchanged.</p>
-      {employee ? (
+      <p className="text-xs text-[#735c49]">Extra work after scheduled checkout goes to HR automatically. Approved overtime is included when generating payroll.</p>
+      {employee ? !automatic && (
         <form onSubmit={e => save(e)} className="my-4 grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <label className={label}>Workday<input type="date" name="workday" required className={field} /></label>
           <label className={label}>Extra minutes<input type="number" name="minutes" required min="1" max="1440" placeholder="90" className={field} /></label>
@@ -95,6 +95,7 @@ export default function OvertimePanel({ employee }) {
           <div className="min-w-0 flex-1 break-words">
             {!employee && <strong>{row.name} · {row.employeeId}</strong>}
             <p>{row.reason}</p>
+            {row.multiplier && <span className="text-xs">Detected at checkout · {row.multiplier}×</span>}
             {row.decisionNote && <p className="mt-1"><strong>HR feedback</strong> {row.decisionNote}</p>}
           </div>
           {!employee && row.status === 'PENDING' ? (

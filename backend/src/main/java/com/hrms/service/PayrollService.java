@@ -21,6 +21,8 @@ import java.util.List;
 public class PayrollService {
 
     private final SiteAccess access;
+    private final com.hrms.repository.OvertimeRequestRepository overtime;
+    private final com.hrms.repository.OutingRepository outings;
     private final PayrollRepository payrollRepo;
     private final UserRepository userRepo;
     private final AttendanceRepository attendanceRepo;
@@ -39,6 +41,9 @@ public class PayrollService {
         });
         SiteAccess.requireEmployee(user, access.hrSite().getId());
         Long userId = user.getId();
+        userRepo.findByIdForUpdate(userId).orElseThrow();
+        if (periodStart == null || periodEnd == null || periodEnd.isBefore(periodStart))
+            throw new IllegalArgumentException("Invalid payroll period");
         if (user.getBaseSalary() == null)
             throw new RuntimeException("Employee has no base salary set");
         if (fullTimeWorkHours == null || fullTimeWorkHours <= 0)
@@ -51,21 +56,53 @@ public class PayrollService {
         BigDecimal monthlySalary = user.getBaseSalary()
                 .divide(BigDecimal.valueOf(12), 2, RoundingMode.HALF_UP);
 
-        double actualWorkHours = calculateActualWorkHours(userId, periodStart, periodEnd);
-        double overtimeHours = Math.max(0, actualWorkHours - fullTimeWorkHours);
+        if (payrollRepo.existsByUserIdAndPayPeriodStartLessThanEqualAndPayPeriodEndGreaterThanEqual(
+                userId, periodEnd, periodStart))
+            throw new IllegalStateException("A payroll already covers part of this period");
+        Long site = user.getWorksite().getId();
+        var requests = overtime.findByEmployeeIdAndWorksiteIdAndWorkdayBetween(userId, site, periodStart, periodEnd);
+        var trips = outings.findByUserIdAndSiteIdAndWorkdayBetween(userId, site, periodStart, periodEnd);
+        if (requests.stream().anyMatch(r -> r.getStatus() == com.hrms.entity.OvertimeRequest.Status.PENDING)
+                || trips.stream().anyMatch(t -> "PENDING".equals(t.getStatus())))
+            throw new IllegalStateException("Review pending overtime and outings before generating payroll");
 
-        BigDecimal hourlyRate = monthlySalary
-                .divide(BigDecimal.valueOf(fullTimeWorkHours), 2, RoundingMode.HALF_UP);
-
-        BigDecimal overtimePay = hourlyRate
-                .multiply(BigDecimal.valueOf(overtimeHours))
-                .multiply(new BigDecimal("1.5"))
-                .setScale(2, RoundingMode.HALF_UP);
-
-        double extraHours = Math.max(0, actualWorkHours - fullTimeWorkHours);
-        BigDecimal extraSalary = hourlyRate
-                .multiply(BigDecimal.valueOf(extraHours))
-                .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal hourlyRate = monthlySalary.divide(BigDecimal.valueOf(fullTimeWorkHours), 2, RoundingMode.HALF_UP);
+        long otMinutes = 0;
+        BigDecimal weightedMinutes = BigDecimal.ZERO;
+        long unpaidMinutes = 0;
+        long unpaidOvertime = 0;
+        var rows = attendanceRepo.findByUserIdAndDateBetweenOrderByDateDesc(userId, periodStart, periodEnd);
+        for (var row : rows) {
+            if (row.getCheckInWorksiteId() != null && !site.equals(row.getCheckInWorksiteId()))
+                throw new IllegalStateException("Review payroll for transferred employees separately");
+            if (row.awaitingReturn() || (row.getClockInTime() != null && row.getClockOutTime() == null))
+                throw new IllegalStateException("Resolve incomplete shifts before generating payroll");
+            long unpaidOt = 0;
+            for (var trip : trips) {
+                if (!"UNPAID".equals(trip.getStatus()) || !trip.getWorkday().equals(row.getDate())) continue;
+                unpaidMinutes += unpaidOverlap(row, trip, false);
+                unpaidOt += unpaidOverlap(row, trip, true);
+            }
+            unpaidOvertime += unpaidOt;
+            for (var req : requests) {
+                if (req.getStatus() != com.hrms.entity.OvertimeRequest.Status.APPROVED
+                        || !req.getWorkday().equals(row.getDate())) continue;
+                long minutes = Math.max(0, req.getMinutes() - unpaidOt);
+                otMinutes += minutes;
+                BigDecimal rate = req.getMultiplier() == null ? new BigDecimal("1.50") : req.getMultiplier();
+                weightedMinutes = weightedMinutes.add(rate.multiply(BigDecimal.valueOf(minutes)));
+            }
+        }
+        if (requests.stream().anyMatch(r -> r.getStatus() == com.hrms.entity.OvertimeRequest.Status.APPROVED
+                && rows.stream().noneMatch(a -> a.getDate().equals(r.getWorkday()) && a.getClockOutTime() != null)))
+            throw new IllegalStateException("An approved overtime request needs completed attendance for payroll");
+        double actualWorkHours = Math.max(0, calculateActualWorkHours(userId, periodStart, periodEnd)
+            - (unpaidMinutes + unpaidOvertime) / 60.0);
+        double overtimeHours = otMinutes / 60.0;
+        BigDecimal overtimePay = hourlyRate.multiply(weightedMinutes).divide(BigDecimal.valueOf(60), 2, RoundingMode.HALF_UP);
+        BigDecimal outingDeduction = hourlyRate.multiply(BigDecimal.valueOf(unpaidMinutes))
+            .divide(BigDecimal.valueOf(60), 2, RoundingMode.HALF_UP);
+        BigDecimal extraSalary = BigDecimal.ZERO;
 
         int totalLateMinutes = calculateTotalLateMinutes(userId, periodStart, periodEnd);
         BigDecimal lateDeduction = calculateLateDeduction(userId, totalLateMinutes, monthlySalary,
@@ -94,7 +131,7 @@ public class PayrollService {
         BigDecimal otherDed = otherDeductions != null ? otherDeductions : BigDecimal.ZERO;
 
         BigDecimal gross = monthlySalary.add(extraSalary).add(overtimePay).add(ilPayout);
-        BigDecimal totalDed = taxAmt.add(insAmt).add(otherDed).add(lateDeduction);
+        BigDecimal totalDed = taxAmt.add(insAmt).add(otherDed).add(lateDeduction).add(outingDeduction);
         BigDecimal net = gross.subtract(totalDed);
 
         Payroll p = Payroll.builder()
@@ -109,6 +146,7 @@ public class PayrollService {
             .extraSalary(extraSalary)
             .ilPayout(ilPayout)
             .lateDeduction(lateDeduction)
+            .outingDeduction(outingDeduction)
             .lateMinutes(totalLateMinutes)
             .taxDeduction(taxAmt)
             .insuranceDeduction(insAmt)
@@ -119,6 +157,30 @@ public class PayrollService {
             .status(PayrollStatus.DRAFT)
             .build();
         return payrollRepo.save(p);
+    }
+
+    // Intersect an unpaid outing with recorded work. Never deduct lunch or charge OT twice.
+    private long unpaidOverlap(com.hrms.entity.Attendance row, com.hrms.entity.Outing trip, boolean overtimePart) {
+        if (row.getClockInTime() == null || row.getClockOutTime() == null) return 0;
+        var zone = row.getWorksiteTimezone() == null ? row.getUser().getWorksite().resolvedZoneId()
+            : java.time.ZoneId.of(row.getWorksiteTimezone());
+        var from = trip.getWorkday().atTime(trip.getDeparture()).atZone(zone).toInstant();
+        var to = trip.getWorkday().atTime(trip.getArrival()).atZone(zone).toInstant();
+        var start = row.getClockInTime().atZone(zone).toInstant();
+        var end = row.getClockOutTime().atZone(zone).toInstant();
+        var split = Boolean.TRUE.equals(row.getDayOff()) ? start :
+            row.getScheduledEndAt() == null ? end : row.getScheduledEndAt();
+        if (overtimePart && split.isAfter(start)) start = split;
+        if (!overtimePart && split.isBefore(end)) end = split;
+        if (start.isAfter(from)) from = start;
+        if (end.isBefore(to)) to = end;
+        long minutes = java.time.Duration.between(from, to).toMinutes();
+        if (row.getLunchOut() != null && row.getReturnAt() != null) {
+            var left = row.getLunchOut().isAfter(from) ? row.getLunchOut() : from;
+            var right = row.getReturnAt().isBefore(to) ? row.getReturnAt() : to;
+            minutes -= Math.max(0, java.time.Duration.between(left, right).toMinutes());
+        }
+        return Math.max(0, minutes);
     }
 
     private double calculateActualWorkHours(Long userId, java.time.LocalDate start, java.time.LocalDate end) {
@@ -214,7 +276,8 @@ public class PayrollService {
         if (otherDeductions != null) p.setOtherDeductions(otherDeductions);
         if (notes != null) p.setNotes(notes);
 
-        BigDecimal totalDed = p.getTaxDeduction().add(p.getInsuranceDeduction()).add(p.getOtherDeductions()).add(p.getLateDeduction() != null ? p.getLateDeduction() : BigDecimal.ZERO);
+        BigDecimal totalDed = p.getTaxDeduction().add(p.getInsuranceDeduction()).add(p.getOtherDeductions()).add(p.getOutingDeduction() == null ? BigDecimal.ZERO : p.getOutingDeduction())
+            .add(p.getLateDeduction() != null ? p.getLateDeduction() : BigDecimal.ZERO);
         BigDecimal gross = p.getBaseSalary().add(p.getExtraSalary() != null ? p.getExtraSalary() : BigDecimal.ZERO).add(p.getOvertimePay() != null ? p.getOvertimePay() : BigDecimal.ZERO).add(p.getIlPayout() != null ? p.getIlPayout() : BigDecimal.ZERO);
         p.setGrossSalary(gross);
         p.setTotalDeductions(totalDed);

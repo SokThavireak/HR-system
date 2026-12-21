@@ -3,6 +3,7 @@ import { adminService } from "../services/adminService";
 import { activityService } from "../services/activityService";
 
 import AttendancePage from "./AttendancePage";
+import { SchedulePicker } from "./ShiftTemplates";
 import { ShaderAnimation } from "../components/ui/shader-animation";
 import {
   Button, Input, Select, Textarea,
@@ -1106,7 +1107,7 @@ function UserManagementView({ showToast, isReadOnly }) {
       resetForm();
       load();
     } catch (err) {
-      if (showToast) showToast("Failed to create user", "error");
+      if (showToast) showToast(err.message || "Failed to create user", "error");
     }
   };
 
@@ -1123,7 +1124,9 @@ function UserManagementView({ showToast, isReadOnly }) {
       baseSalary: u.baseSalary || "",
       workHoursPerDay: u.workHoursPerDay || "",
       workingDaysPerMonth: u.workingDaysPerMonth || "",
-      workStartTime: u.workStartTime || "",
+      workStartTime: u.workStartTime?.slice(0, 5) || "",
+      workEndTime: u.workEndTime?.slice(0, 5) || null,
+      shiftTemplateId: u.shiftTemplateId,
       hireDate: u.hireDate || "",
       role: (u.roles || []).some((r) => (typeof r === "object" ? r.name : r) === "ROLE_HR_ADMIN")
         ? "ROLE_HR_ADMIN"
@@ -1148,7 +1151,7 @@ function UserManagementView({ showToast, isReadOnly }) {
       resetForm();
       load();
     } catch (err) {
-      if (showToast) showToast("Failed to update user", "error");
+      if (showToast) showToast(err.message || "Failed to update user", "error");
     }
   };
 
@@ -1211,7 +1214,6 @@ function UserManagementView({ showToast, isReadOnly }) {
     { k: "baseSalary", l: "Base Salary ($)", type: "number", required: false },
     { k: "workHoursPerDay", l: "Work Hours/Day", type: "number", required: false },
     { k: "workingDaysPerMonth", l: "Working Days/Month", type: "number", required: false },
-    { k: "workStartTime", l: "Work Start Time", type: "time", required: false },
     { k: "hireDate", l: "Hire Date", type: "date", required: false },
   ];
 
@@ -1273,6 +1275,7 @@ function UserManagementView({ showToast, isReadOnly }) {
               )}
               <form onSubmit={isReadOnly ? event => event.preventDefault() : editUserId !== null ? saveEdit : create} className="space-y-5">
                 <div className="grid grid-cols-1 gap-4 sm:gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                  {!isReadOnly && <div className="col-span-full"><SchedulePicker form={form} setForm={setForm} /></div>}
                   {TEXT_FIELDS.map(({ k, l, type = "text", required = false }) => (
                     <div key={k}>
                       <label className="mb-1 block text-xs font-medium text-muted-foreground">{l}</label>
@@ -2584,7 +2587,8 @@ function PayrollView({ showToast, isReadOnly }) {
               <div className="rounded-lg bg-gray-50 p-2"><p className="text-[10px] text-muted-foreground">Base Salary</p><p className="font-semibold">${detailView.baseSalary}</p></div>
               <div className="rounded-lg bg-gray-50 p-2"><p className="text-[10px] text-muted-foreground">Full-Time Hours</p><p className="font-semibold">{detailView.fullTimeWorkHours}h</p></div>
               <div className="rounded-lg bg-gray-50 p-2"><p className="text-[10px] text-muted-foreground">Actual Hours</p><p className="font-semibold">{detailView.actualWorkHours}h</p></div>
-              <div className="rounded-lg bg-gray-50 p-2"><p className="text-[10px] text-muted-foreground">Overtime</p><p className="font-semibold">{detailView.overtimeHours}h — ${detailView.overtimePay}</p></div>
+              <div className="rounded-lg bg-gray-50 p-2"><p className="text-[10px] text-muted-foreground">Overtime</p><p className="font-semibold">{detailView.overtimeHours}h — ${detailView.overtimePay}</p>
+                <p className="text-xs">Unpaid outings −${detailView.outingDeduction || 0}</p></div>
               <div className="rounded-lg bg-gray-50 p-2"><p className="text-[10px] text-muted-foreground">Extra Salary</p><p className="font-semibold text-blue-600">${detailView.extraSalary}</p></div>
               <div className="rounded-lg bg-gray-50 p-2"><p className="text-[10px] text-muted-foreground">IL Payout</p><p className="font-semibold text-purple-600">${detailView.ilPayout || 0}</p></div>
               <div className="rounded-lg bg-gray-50 p-2"><p className="text-[10px] text-muted-foreground">Late</p><p className="font-semibold text-orange-600">{detailView.lateMinutes || 0} min — ${detailView.lateDeduction || 0}</p></div>

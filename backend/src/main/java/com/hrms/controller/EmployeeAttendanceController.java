@@ -70,6 +70,33 @@ public class EmployeeAttendanceController {
             attendanceService.clockOut(currentUser(ud).getId(), req, "WEB")));
     }
 
+    private final com.hrms.service.ShiftRules rules;
+
+    @GetMapping("/routine")
+    public Map<String, Object> routine(@AuthenticationPrincipal UserDetails ud) {
+        User user = currentUser(ud);
+        if (user.getWorksite() == null || user.getShiftTemplateId() == null) return Map.of();
+        var t = rules.template(user, user.getWorksite());
+        var day = attendanceService.currentDateFor(user);
+        Map<String, Object> info = new HashMap<>();
+        info.put("name", t.getName());
+        info.put("start", user.getWorkStartTime());
+        info.put("end", user.getWorkEndTime());
+        info.put("lunchStart", t.getLunchStart());
+        info.put("lunchEnd", t.getLunchEnd());
+        info.put("lateGrace", t.getLateGrace());
+        info.put("rate", t.rate(day));
+        info.put("day", t.holiday(day) ? "Holiday" : t.working(day) ? "Working day" : "Day off");
+        return info;
+    }
+
+    @GetMapping("/missing-returns")
+    public List<AttendanceResponse> missing(@AuthenticationPrincipal UserDetails ud) {
+        var now = attendanceService.nowInstant();
+        return attendanceRepo.findByUserIdAndLunchOutIsNotNullAndReturnAtIsNull(currentUser(ud).getId())
+            .stream().filter(a -> a.missingReturn(now)).map(a -> AttendanceResponse.from(a, now, null)).toList();
+    }
+
     @GetMapping("/today")
     public ResponseEntity<?> getToday(@AuthenticationPrincipal UserDetails ud) {
         User user = currentUser(ud);

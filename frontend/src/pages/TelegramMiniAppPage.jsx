@@ -214,7 +214,7 @@ function AttendanceReceiptView({ receipt, statusToken, onRefresh, refreshing, st
     }
   }
 
-  const stateLabel = receipt.state === 'CHECKED_IN'
+  const stateLabel = receipt.awaitingReturn ? 'On lunch break' : receipt.state === 'CHECKED_IN'
     ? 'Checked in (open shift)'
     : receipt.state === 'CHECKED_OUT'
       ? 'Checked out'

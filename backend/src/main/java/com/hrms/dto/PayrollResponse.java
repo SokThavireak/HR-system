@@ -24,6 +24,7 @@ public class PayrollResponse {
     private BigDecimal extraSalary;
     private BigDecimal ilPayout;
     private BigDecimal lateDeduction;
+    private BigDecimal outingDeduction;
     private Integer lateMinutes;
     private BigDecimal taxDeduction;
     private BigDecimal insuranceDeduction;
@@ -52,6 +53,7 @@ public class PayrollResponse {
             .extraSalary(p.getExtraSalary())
             .ilPayout(p.getIlPayout())
             .lateDeduction(p.getLateDeduction())
+            .outingDeduction(p.getOutingDeduction())
             .lateMinutes(p.getLateMinutes())
             .taxDeduction(p.getTaxDeduction())
             .insuranceDeduction(p.getInsuranceDeduction())

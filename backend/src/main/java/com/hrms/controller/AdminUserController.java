@@ -26,6 +26,23 @@ import java.math.BigDecimal;
 public class AdminUserController {
 
     private final UserRepository userRepo;
+    private final com.hrms.repository.ShiftTemplateRepository templates;
+
+    private void assignTemplate(User user, CreateUserRequest req) {
+        if (req.getShiftTemplateId() == null) {
+            if (user.getShiftTemplateId() != null && req.getWorkStartTime() != null)
+                throw new IllegalArgumentException("Choose the employee schedule before changing times");
+            return;
+        }
+        var template = templates.findByIdAndSiteId(req.getShiftTemplateId(), user.getWorksite().getId())
+            .orElseThrow(() -> new AccessDeniedException("Schedule outside your site"));
+        var start = req.getWorkStartTime() == null ? template.getStartTime() : req.getWorkStartTime();
+        var end = req.getWorkEndTime() == null ? template.getEndTime() : req.getWorkEndTime();
+        template.validate(start, end);
+        user.setWorkStartTime(start);
+        user.setWorkEndTime(end);
+        user.setShiftTemplateId(template.getId());
+    }
     private final RoleRepository roleRepo;
     private final PasswordEncoder encoder;
     private final ActivityLogService activityLogService;
@@ -87,6 +104,7 @@ public class AdminUserController {
             .active(true)
             .build();
         user.getRoles().add(role);
+        assignTemplate(user, req);
         User saved = userRepo.save(user);
         activityLogService.log("New employee " + saved.getFirstName() + " " + saved.getLastName()
             + " added at " + actorSite.getName(), "USER");
@@ -117,7 +135,8 @@ public class AdminUserController {
         user.setBaseSalary(req.getBaseSalary() != null ? new BigDecimal(req.getBaseSalary()) : null);
         user.setWorkHoursPerDay(req.getWorkHoursPerDay());
         user.setWorkingDaysPerMonth(req.getWorkingDaysPerMonth());
-        user.setWorkStartTime(req.getWorkStartTime());
+        if (user.getShiftTemplateId() == null) user.setWorkStartTime(req.getWorkStartTime());
+        assignTemplate(user, req);
         user.setHireDate(req.getHireDate());
         if (req.getIlLeaveEntitlement() != null) user.setIlLeaveEntitlement(req.getIlLeaveEntitlement());
         if (req.getSickLeaveEntitlement() != null) user.setSickLeaveEntitlement(req.getSickLeaveEntitlement());
@@ -168,6 +187,8 @@ public class AdminUserController {
         private Double workHoursPerDay;
         private Integer workingDaysPerMonth;
         private java.time.LocalTime workStartTime;
+        private Long shiftTemplateId;
+        private java.time.LocalTime workEndTime;
         private java.time.LocalDate hireDate;
         private String role;
         private Long worksiteId;

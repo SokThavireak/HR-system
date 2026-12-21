@@ -49,11 +49,13 @@ export default function CorrectionPanel({ review = false, readOnly = false }) {
         event.preventDefault();
         const raw = Object.fromEntries(new FormData(event.currentTarget));
         if (!raw.endDate) raw.endDate = raw.date;
+        if (!raw.returnTime) delete raw.returnTime;
         send('', raw, event.currentTarget);
       }}>
       <label className={field}>Employee number<input disabled={readOnly} required className={input} name="employeeId" /></label>
       <label className={field}>Start date<input disabled={readOnly} required className={input} type="date" name="date" /></label>
       <label className={field}>Start time<input disabled={readOnly} required className={input} type="time" name="start" /></label>
+      <label className={field}>Missing lunch return (optional)<input disabled={readOnly} className={input} type="time" name="returnTime" /></label>
       <label className={field}>End date (overnight ok)<input disabled={readOnly} className={input} type="date" name="endDate" /></label>
       <label className={field}>End time<input disabled={readOnly} required className={input} type="time" name="end" /></label>
       <label className={field + ' sm:col-span-2 lg:col-span-4'}>Reason<input disabled={readOnly} required className={input} name="reason" maxLength={255} /></label>
@@ -69,7 +71,7 @@ export default function CorrectionPanel({ review = false, readOnly = false }) {
             {row.stageLabel || row.status}
           </span>
         </div>
-        <p className="mt-1">{shift(row.beforeIn, row.beforeOut)} &rarr; {shift(row.afterIn, row.afterOut)}</p>
+        <p className="mt-1">{shift(row.beforeIn, row.beforeOut)} &rarr; {shift(row.afterIn, row.afterOut)}{row.returnTime && " · Lunch return " + row.returnTime.slice(11, 16)}</p>
         <p className="text-[#4b382c]">{row.reason}</p>
         {row.decisionNote && <p className="text-xs text-[#9a0002]">Decision note: {row.decisionNote}</p>}
         <p className="text-xs text-[#735c49]">

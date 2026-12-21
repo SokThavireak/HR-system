@@ -7,7 +7,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 
 @Entity
-@Table(name = "overtime_requests", uniqueConstraints = @UniqueConstraint(columnNames = {"employee_id", "workday"}))
+@Table(name = "overtime_requests")
 @Getter
 @Setter
 public class OvertimeRequest {
@@ -22,6 +22,9 @@ public class OvertimeRequest {
     @Column(nullable = false)
     private LocalDate workday;
     private int minutes;
+    private java.math.BigDecimal multiplier;
+    private Long attendanceId;
+    @Version private Long version;
     @Column(length = 500, nullable = false)
     private String reason;
     @Enumerated(EnumType.STRING)
@@ -29,6 +32,11 @@ public class OvertimeRequest {
     private Instant submittedAt;
     private Long reviewedBy;
     private Instant reviewedAt;
+    @Column(length = 4000)
+    private String periodsJson;
+    private Long previousRequestId;
+    @Column(nullable = false)
+    private int revisionNumber = 1;
     @Column(length = 500)
     private String decisionNote;
 }

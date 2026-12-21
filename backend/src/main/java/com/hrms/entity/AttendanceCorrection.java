@@ -38,6 +38,7 @@ public class AttendanceCorrection {
     private LocalDateTime beforeOut;
     private LocalDateTime afterIn;
     private LocalDateTime afterOut;
+    private LocalDateTime returnTime;
 
     public String stageLabel() {
         if (status == null) return "Unknown";

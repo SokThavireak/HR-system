@@ -35,6 +35,7 @@ public class AttendanceCorrectionResponse {
     private LocalDateTime beforeOut;
     private LocalDateTime afterIn;
     private LocalDateTime afterOut;
+    private LocalDateTime returnTime;
 
     public static AttendanceCorrectionResponse from(AttendanceCorrection c) {
         if (c == null) return null;
@@ -60,7 +61,7 @@ public class AttendanceCorrectionResponse {
             .beforeIn(c.getBeforeIn())
             .beforeOut(c.getBeforeOut())
             .afterIn(c.getAfterIn())
-            .afterOut(c.getAfterOut())
+            .afterOut(c.getAfterOut()).returnTime(c.getReturnTime())
             .build();
     }
 }

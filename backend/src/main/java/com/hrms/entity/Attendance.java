@@ -72,6 +72,22 @@ public class Attendance {
     private Instant scheduledEndAt;
     private Integer graceMinutes;
     private Boolean cutoffInclusive;
+    private Integer lateGrace;
+    private Instant lunchDue;
+    private Instant lunchOut;
+    private Instant returnAt;
+    private String lunchKey;
+    private String returnKey;
+    private java.math.BigDecimal otRate;
+    private Boolean dayOff;
+
+    public boolean awaitingReturn() {
+        return lunchOut != null && returnAt == null;
+    }
+
+    public boolean missingReturn(Instant now) {
+        return awaitingReturn() && lunchDue != null && now.isAfter(lunchDue.plusSeconds(lateGrace * 60L));
+    }
 
     @Column(length = 64)
     private String worksiteTimezone;

@@ -19,6 +19,9 @@ public interface AttendanceRepository extends JpaRepository<Attendance, Long> {
 
     Optional<Attendance> findFirstByUserIdAndClockInTimeIsNotNullAndClockOutTimeIsNullOrderByClockInTimeDesc(Long userId);
 
+    List<Attendance> findByCheckInWorksiteIdAndLunchOutIsNotNullAndReturnAtIsNull(Long site);
+    List<Attendance> findByUserIdAndLunchOutIsNotNullAndReturnAtIsNull(Long user);
+
     List<Attendance> findByScheduleId(Long scheduleId);
 
     @Query("select a from Attendance a where coalesce(a.checkInWorksiteId, a.user.worksite.id) = :site "

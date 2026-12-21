@@ -121,6 +121,140 @@ class F1ToF5AttendanceDeliveryIntegrationTest {
     private String empAToken;
     private String empBToken;
 
+    @Autowired OvertimeRequestRepository overtimeRequests;
+    @Autowired PayrollRepository payrolls;
+    @Autowired OutingRepository outings;
+    @Autowired ShiftTemplateRepository templates;
+
+    private void recurring() throws Exception {
+        var res = mockMvc.perform(post("/api/v1/admin/shift-templates").header("Authorization","Bearer " + hrAToken)
+            .contentType(MediaType.APPLICATION_JSON).content("""
+                {"name":"Office","startTime":"08:00","endTime":"17:00","lunchStart":"12:00","lunchEnd":"13:00",
+                 "weekdays":"12345","holidays":"2026-12-21","regularRate":1.5,"weekendRate":2,"holidayRate":3}
+                """)).andExpect(status().isOk()).andExpect(jsonPath("$.lateGrace").value(15)).andReturn();
+        long templateId = objectMapper.readTree(res.getResponse().getContentAsString()).get("id").asLong();
+        String body = """
+            {"firstName":"Nora","lastName":"Night","employeeId":"900010","email":"empa.f15@example.test",
+             "baseSalary":"19200","shiftTemplateId":%d}
+            """.formatted(templateId);
+        mockMvc.perform(put("/api/v1/admin/users/" + empA.getId()).header("Authorization","Bearer " + hrAToken)
+            .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk());
+        mockMvc.perform(put("/api/v1/admin/users/" + empB.getId()).header("Authorization","Bearer " + hrBToken)
+            .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+    }
+
+    private Attendance punch(String utc, boolean in) {
+        clock.set(Instant.parse("2026-12-" + utc + ":00Z"));
+        var fix = fixAt(siteA, clock.instant(), UUID.randomUUID().toString());
+        return in ? attendanceService.clockIn(empA.getId(), fix, "WEB") :
+            attendanceService.clockOut(empA.getId(), fix, "TELEGRAM");
+    }
+
+    @Test
+    void splitShiftOutingAndApprovedPayroll() throws Exception {
+        recurring();
+        assertThat(punch("18T01:00", true).getStatus()).isEqualTo(Attendance.AttendanceStatus.PRESENT);
+        assertThat(punch("18T05:00", false).awaitingReturn()).isTrue();
+        clock.set(Instant.parse("2026-12-18T06:16:00Z"));
+        mockMvc.perform(get("/api/v1/admin/missing-returns").header("Authorization","Bearer " + hrAToken))
+            .andExpect(jsonPath("$[0].employeeId").value("900010"));
+        mockMvc.perform(get("/api/v1/admin/missing-returns").header("Authorization","Bearer " + hrBToken))
+            .andExpect(jsonPath("$").isEmpty());
+        punch("18T06:00", true);
+        var trip = mockMvc.perform(post("/api/v1/employee/outings").header("Authorization","Bearer " + empAToken)
+            .contentType(MediaType.APPLICATION_JSON).content("""
+                {"workday":"2026-12-18","departure":"14:00","arrival":"15:00","reason":"Appointment"}
+                """)).andExpect(status().isOk()).andReturn();
+        var tripId = objectMapper.readTree(trip.getResponse().getContentAsString()).get("id").asLong();
+        mockMvc.perform(post("/api/v1/admin/outings/" + tripId + "/decision").header("Authorization","Bearer " + hrAToken)
+            .contentType(MediaType.APPLICATION_JSON).content("""
+                {"status":"UNPAID","note":"Approved"}
+                """)).andExpect(status().isOk());
+        var row = punch("18T11:30", false);
+        assertThat(row.getHoursWorked()).isEqualTo(9.5);
+        assertThat(attendanceRepo.count()).isOne();
+        var ot = overtimeRequests.findAll().get(0);
+        assertThat(ot.getMinutes()).isEqualTo(90);
+        String payroll = """
+            {"employeeId":"900010","fullTimeWorkHours":160,"payPeriodStart":"2026-12-01","payPeriodEnd":"2026-12-31"}
+            """;
+        mockMvc.perform(post("/api/v1/admin/payroll/calculate").header("Authorization","Bearer " + hrAToken)
+            .contentType(MediaType.APPLICATION_JSON).content(payroll)).andExpect(status().isConflict());
+        mockMvc.perform(post("/api/v1/admin/overtime/" + ot.getId() + "/decision").header("Authorization","Bearer " + hrAToken)
+            .contentType(MediaType.APPLICATION_JSON).content("""
+                {"status":"APPROVED","note":"Confirmed","version":0}
+                """)).andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/admin/payroll/calculate").header("Authorization","Bearer " + hrAToken)
+            .contentType(MediaType.APPLICATION_JSON).content(payroll)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.overtimePay").value(22.5)).andExpect(jsonPath("$.extraSalary").value(0))
+            .andExpect(jsonPath("$.outingDeduction").value(10));
+    }
+
+    @Test
+    void missingLunchReturnRequiresIndependentCorrection() throws Exception {
+        recurring();
+        punch("18T01:00", true);
+        var lunch = punch("18T05:00", false);
+        clock.set(Instant.parse("2026-12-18T11:00:00Z"));
+        mockMvc.perform(get("/api/v1/employee/attendance/missing-returns")
+            .header("Authorization","Bearer " + empAToken)).andExpect(jsonPath("$[0].missingReturn").value(true));
+        var submitted = mockMvc.perform(post("/api/v1/employee/attendance/corrections")
+            .header("Authorization","Bearer " + empAToken).contentType(MediaType.APPLICATION_JSON).content("""
+                {"workday":"2026-12-18","start":"08:00","returnTime":"13:00","end":"17:00","reason":"Missed return"}
+                """)).andExpect(status().isOk()).andReturn();
+        long id = objectMapper.readTree(submitted.getResponse().getContentAsString()).get("id").asLong();
+        mockMvc.perform(post("/api/v1/admin/attendance/corrections/" + id + "/review")
+            .header("Authorization","Bearer " + hrAToken).contentType(MediaType.APPLICATION_JSON).content("""
+                {"action":"forward"}
+                """)).andExpect(status().isOk());
+        assertThat(attendanceRepo.findById(lunch.getId()).orElseThrow().awaitingReturn()).isTrue();
+        mockMvc.perform(post("/api/v1/super-admin/corrections/" + id + "/approve")
+            .header("Authorization","Bearer " + superToken)).andExpect(status().isOk());
+        var corrected = attendanceRepo.findById(lunch.getId()).orElseThrow();
+        assertThat(corrected.awaitingReturn()).isFalse();
+        assertThat(corrected.getHoursWorked()).isEqualTo(8);
+        assertThat(overtimeRequests.count()).isZero();
+    }
+
+    @Test
+    void newStaffCanOverrideTemplateWithoutChangingOtherStaff() throws Exception {
+        recurring();
+        var template = templates.findAll().get(0);
+        String payload = """
+            {"employeeId":"900021","firstName":"New","lastName":"Staff","email":"new.staff@example.test",
+             "password":"Test-only-schedule-61","shiftTemplateId":%d,"workStartTime":"09:00","workEndTime":"18:00"}
+            """.formatted(template.getId());
+        mockMvc.perform(post("/api/v1/admin/users").header("Authorization","Bearer " + hrAToken)
+            .contentType(MediaType.APPLICATION_JSON).content(payload)).andExpect(status().isOk());
+        var newStaff = userRepo.findByEmployeeId("900021").orElseThrow();
+        assertThat(newStaff.getWorkEndTime()).isEqualTo(LocalTime.of(18,0));
+        assertThat(userRepo.findById(empA.getId()).orElseThrow().getWorkEndTime()).isEqualTo(LocalTime.of(17,0));
+        clock.set(Instant.parse("2026-12-18T02:15:00Z"));
+        var checkIn = attendanceService.clockIn(newStaff.getId(), fixAt(siteA, clock.instant(), "override"), "WEB");
+        assertThat(checkIn.getStatus()).isEqualTo(Attendance.AttendanceStatus.PRESENT);
+        assertThat(checkIn.getScheduledEndAt()).isEqualTo(Instant.parse("2026-12-18T11:00:00Z"));
+    }
+
+    @Test
+    void daysOffAndHolidayRates() throws Exception {
+        recurring();
+        assertThat(punch("18T01:16", true).getStatus()).isEqualTo(Attendance.AttendanceStatus.LATE);
+        punch("18T05:00", false);
+        assertThat(punch("19T03:00", true).getStatus()).isEqualTo(Attendance.AttendanceStatus.PRESENT);
+        assertThat(punch("19T05:00", false).getOtRate()).isEqualByComparingTo("2");
+        punch("21T03:00", true);
+        assertThat(punch("21T05:00", false).getOtRate()).isEqualByComparingTo("3");
+        assertThat(overtimeRequests.findAll()).allMatch(r -> r.getMinutes() == 120).hasSize(2);
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void clearOvertime() {
+        overtimeRequests.deleteAll();
+        payrolls.deleteAll();
+        outings.deleteAll();
+        templates.deleteAll();
+    }
+
     @BeforeEach
     void setUp() {
         reminderRepo.deleteAll();

@@ -32,6 +32,8 @@ public class AdminUserResponse {
     private Double workHoursPerDay;
     private Integer workingDaysPerMonth;
     private LocalTime workStartTime;
+    private Long shiftTemplateId;
+    private java.time.LocalTime workEndTime;
     private LocalDate hireDate;
     private Boolean active;
     private Integer ilLeaveEntitlement;
@@ -63,6 +65,7 @@ public class AdminUserResponse {
             .workHoursPerDay(user.getWorkHoursPerDay())
             .workingDaysPerMonth(user.getWorkingDaysPerMonth())
             .workStartTime(user.getWorkStartTime())
+            .workEndTime(user.getWorkEndTime()).shiftTemplateId(user.getShiftTemplateId())
             .hireDate(user.getHireDate())
             .active(user.getActive())
             .ilLeaveEntitlement(user.getIlLeaveEntitlement())

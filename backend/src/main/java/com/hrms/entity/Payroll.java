@@ -34,6 +34,7 @@ public class Payroll {
     private BigDecimal extraSalary;
     private BigDecimal ilPayout;
     private BigDecimal lateDeduction;
+    private BigDecimal outingDeduction;
     private Integer lateMinutes;
     private BigDecimal taxDeduction;
     private BigDecimal insuranceDeduction;

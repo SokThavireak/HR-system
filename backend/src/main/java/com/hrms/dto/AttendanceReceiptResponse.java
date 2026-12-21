@@ -26,6 +26,11 @@ public class AttendanceReceiptResponse {
     private Instant recordedAtInstant; // UTC instant of latest saved punch (if available)
     private String worksite;           // Worksite snapshot recorded on the punch
     private String worksiteTimezone;
+    private Instant lunchOut;
+    private Instant returnAt;
+    private Instant lunchDue;
+    private boolean awaitingReturn;
+    private boolean missingReturn;
     private LocalDateTime clockInTime;
     private LocalDateTime clockOutTime;
     private String source;

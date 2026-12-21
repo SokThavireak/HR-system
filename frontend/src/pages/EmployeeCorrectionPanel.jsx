@@ -38,6 +38,7 @@ export default function EmployeeCorrectionPanel({ demo = false }) {
       await employeeService.submitCorrection({
         workday: raw.workday,
         start: raw.start,
+        returnTime: raw.returnTime || null,
         endDate: raw.endDate || raw.workday,
         end: raw.end,
         reason: raw.reason.trim(),
@@ -68,6 +69,7 @@ export default function EmployeeCorrectionPanel({ demo = false }) {
       <form onSubmit={handleSubmit} className="my-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <label className={field}>Workday<input required type="date" name="workday" disabled={demo} className={input} /></label>
         <label className={field}>Proposed check-in<input required type="time" name="start" disabled={demo} className={input} /></label>
+        <label className={field}>Missing lunch return (optional)<input type="time" name="returnTime" disabled={demo} className={input} /></label>
         <label className={field}>End date (overnight)<input type="date" name="endDate" disabled={demo} className={input} /></label>
         <label className={field}>Proposed check-out<input required type="time" name="end" disabled={demo} className={input} /></label>
         <label className={field + ' sm:col-span-2 lg:col-span-4'}>Reason<input required maxLength={255} name="reason" disabled={demo} className={input} placeholder="Explain the incorrect or missing punch" /></label>
@@ -91,6 +93,7 @@ export default function EmployeeCorrectionPanel({ demo = false }) {
                 </span>
               </div>
               <p className="mt-1 text-xs text-[#4b382c]">
+                {c.returnTime && <span>Lunch return {c.returnTime.slice(11, 16)} · </span>}
                 Requested: {c.afterIn?.replace('T', ' ').slice(0, 16)} &rarr; {c.afterOut?.replace('T', ' ').slice(0, 16)}
               </p>
               <p className="text-xs text-[#63483a]">Reason: {c.reason}</p>

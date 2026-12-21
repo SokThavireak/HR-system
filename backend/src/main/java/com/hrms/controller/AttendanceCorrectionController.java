@@ -39,6 +39,7 @@ public class AttendanceCorrectionController {
         LocalTime start,
         LocalDate endDate,
         LocalTime end,
+        LocalTime returnTime,
         String reason
     ) {}
 
@@ -49,6 +50,7 @@ public class AttendanceCorrectionController {
         LocalDate endDate,
         LocalTime end,
         String reason,
+        LocalTime returnTime,
         String idempotencyKey
     ) {}
 
@@ -156,6 +158,15 @@ public class AttendanceCorrectionController {
         c.setIdempotencyKey(idemKey);
         c.setAfterIn(afterIn);
         c.setAfterOut(afterOut);
+        if (input.returnTime() != null) {
+            LocalDateTime back = workday.atTime(input.returnTime());
+            if (existing == null || existing.getLunchOut() == null
+                    || !back.atZone(zone).toInstant().isAfter(existing.getLunchOut()) || !afterOut.isAfter(back))
+                throw new IllegalArgumentException("Return must be between lunch checkout and final checkout");
+            c.setReturnTime(back);
+        } else if (existing != null && existing.awaitingReturn()) {
+            throw new IllegalArgumentException("Provide the actual return from lunch");
+        }
         if (existing != null) {
             c.setOriginalId(existing.getId());
             c.setOriginalVersion(existing.getVersion());
@@ -206,6 +217,13 @@ public class AttendanceCorrectionController {
                     || (row.getCheckOutWorksiteId() != null && !site.equals(row.getCheckOutWorksiteId()))) {
                 throw new IllegalArgumentException("Original shift belongs to another site");
             }
+            if (input.returnTime() != null) {
+                LocalDateTime back = input.date().atTime(input.returnTime());
+                if (row.getLunchOut() == null || !back.atZone(siteObj.resolvedZoneId()).toInstant().isAfter(row.getLunchOut())
+                        || !c.getAfterOut().isAfter(back))
+                    throw new IllegalArgumentException("Return must be between lunch checkout and final checkout");
+                c.setReturnTime(back);
+            } else if (row.awaitingReturn()) throw new IllegalArgumentException("Provide the actual return from lunch");
             c.setOriginalId(row.getId());
             c.setOriginalVersion(row.getVersion());
             c.setBeforeIn(row.getClockInTime());
@@ -226,6 +244,9 @@ public class AttendanceCorrectionController {
         }
         if (!"SUBMITTED_TO_HR".equals(c.getStatus())) {
             throw new IllegalStateException("Only corrections submitted to site HR can be reviewed here");
+        }
+        if (actor.getId().equals(c.getRequesterId())) {
+            throw new IllegalStateException("Cannot review your own correction request");
         }
         String action = input != null && input.action() != null ? input.action().trim().toLowerCase(Locale.ROOT) : "";
         String note = input != null && StringUtils.hasText(input.note())
@@ -270,7 +291,9 @@ public class AttendanceCorrectionController {
             @RequestBody(required = false) DecisionRequest body) {
         AttendanceCorrection c = corrections.findByIdForUpdate(id).orElseThrow();
         Long actor = access.actor().getId();
-        if (!"PENDING".equals(c.getStatus()) || actor.equals(c.getRequesterId())) {
+        if (!"PENDING".equals(c.getStatus())
+                || actor.equals(c.getRequesterId())
+                || actor.equals(c.getHrReviewerId())) {
             throw new IllegalStateException("An independent reviewer and pending request are required");
         }
         String note = body != null && StringUtils.hasText(body.note())

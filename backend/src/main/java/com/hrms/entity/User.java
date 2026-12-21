@@ -41,6 +41,8 @@ public class User {
     private Double workHoursPerDay;
     private Integer workingDaysPerMonth;
     private java.time.LocalTime workStartTime;
+    private Long shiftTemplateId;
+    private java.time.LocalTime workEndTime;
     private LocalDate hireDate;
 
     @Column(nullable = false)

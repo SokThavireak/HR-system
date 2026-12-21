@@ -76,8 +76,11 @@ public class AttendanceReceiptService {
             .latestAction(checkedOut ? "CLOCK_OUT" : "CLOCK_IN")
             .attendanceId(latest.getId())
             .workday(latest.getDate())
-            .recordedAt(checkedOut ? latest.getClockOutTime() : latest.getClockInTime())
-            .recordedAtInstant(checkedOut ? latest.getClockOutAt() : latest.getClockInAt())
+            .lunchOut(latest.getLunchOut()).returnAt(latest.getReturnAt()).lunchDue(latest.getLunchDue())
+            .awaitingReturn(latest.awaitingReturn()).missingReturn(latest.missingReturn(now))
+            .recordedAt(checkedOut ? latest.getClockOutTime() : latest.getReturnAt() == null
+                ? latest.getClockInTime() : java.time.LocalDateTime.ofInstant(latest.getReturnAt(), java.time.ZoneId.of(tz)))
+            .recordedAtInstant(checkedOut ? latest.getClockOutAt() : latest.getReturnAt() != null ? latest.getReturnAt() : latest.getClockInAt())
             .worksite(recordedWorksite)
             .worksiteTimezone(tz)
             .clockInTime(latest.getClockInTime())
@@ -88,7 +91,7 @@ public class AttendanceReceiptService {
             .overdue(overdue)
             .worksiteAssigned(worksiteAssigned)
             .assignedWorksiteName(assignedName)
-            .message(msg)
+            .message(latest.awaitingReturn() ? "Lunch checkout saved. Check in again when you return." : msg)
             .build();
     }
 

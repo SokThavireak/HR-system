@@ -1,6 +1,8 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import OvertimePanel from './OvertimePanel';
+import ShiftTemplates, { SchedulePicker } from './ShiftTemplates';
+import DayRequests from './DayRequests';
 import WorkSchedulePanel from './WorkSchedulePanel';
 import api from '../services/api';
 
@@ -50,4 +52,44 @@ test.each(['APPROVED', 'REJECTED'])('HR explicitly confirms %s', async status =>
   expect(host.querySelector('select').value).toBe('');
   await submit({ status, note: 'Reviewed' });
   expect(api.post).toHaveBeenCalledWith('/admin/overtime/9/decision', { status, note: 'Reviewed' });
+});
+
+test('template saves workweek, two periods and holiday multipliers', async () => {
+  api.post.mockImplementationOnce((path, body) => Promise.resolve({ data: { ...body, id: 7 } }));
+  await act(async () => { root.render(<ShiftTemplates />); });
+  await act(async () => { host.querySelector('input[type=checkbox]').click(); });
+  await submit({ name: 'Office', holidays: '2026-12-25', holidayRate: '3', weekendRate: '2' });
+  expect(api.post).toHaveBeenCalledWith('/admin/shift-templates', expect.objectContaining({
+    lunchStart: '12:00', lunchEnd: '13:00', weekdays: '12345', lateGrace: '15', holidayRate: '3'
+  }));
+  expect(host.textContent).toContain('Office');
+});
+
+test('staff form copies a template into individual time fields', async () => {
+  api.get.mockResolvedValueOnce({data: [{id: 9, name: 'Sales', startTime: '09:00:00', endTime: '18:00:00'}]});
+  const set = jest.fn();
+  await act(async () => { root.render(<SchedulePicker form={{}} setForm={set} />); });
+  const select = host.querySelector('select');
+  await act(async () => {
+    select.value = '9';
+    select.dispatchEvent(new Event('change', {bubbles: true}));
+  });
+  expect(set).toHaveBeenCalledWith({shiftTemplateId: 9, workStartTime:'09:00', workEndTime:'18:00'});
+});
+
+test.each(['PAID','UNPAID'])('site HR chooses %s for an outing', async status => {
+  api.get.mockImplementation(path => Promise.resolve({data: path === '/admin/outings'
+    ? [{id: 4, employeeId: '900010', status: 'PENDING', departure: '14:00', arrival: '15:00'}] : []}));
+  await act(async () => { root.render(<DayRequests employee={false} />); });
+  await submit({status, note:'Confirmed'});
+  expect(api.post).toHaveBeenCalledWith('/admin/outings/4/decision', {status, note:'Confirmed'});
+});
+
+test('employee sees missed return, template and automatic overtime', async () => {
+  api.get.mockImplementation(path => Promise.resolve({data: path.endsWith('/routine') ? {name:'Office'}
+    : path.endsWith('/missing-returns') ? [{id: 3, date:'2026-12-18'}] : []}));
+  await act(async () => { root.render(<DayRequests employee />); });
+  expect(host.textContent).toContain('Missing check-in after lunch');
+  expect(host.textContent).toContain('My overtime');
+  expect(host.querySelector('[name=minutes]')).toBeNull();
 });

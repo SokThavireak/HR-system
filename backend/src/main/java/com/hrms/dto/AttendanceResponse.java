@@ -16,6 +16,11 @@ public class AttendanceResponse {
     private Long id;
     private UserSummaryResponse user;
     private LocalDate date;
+    private Instant lunchOut;
+    private Instant returnAt;
+    private Instant lunchDue;
+    private boolean awaitingReturn;
+    private boolean missingReturn;
     private LocalDateTime clockInTime;
     private LocalDateTime clockOutTime;
     private Attendance.AttendanceStatus status;
@@ -51,6 +56,8 @@ public class AttendanceResponse {
             .id(a.getId())
             .user(UserSummaryResponse.from(a.getUser()))
             .date(a.getDate())
+            .lunchOut(a.getLunchOut()).returnAt(a.getReturnAt()).lunchDue(a.getLunchDue())
+            .awaitingReturn(a.awaitingReturn()).missingReturn(a.missingReturn(now))
             .clockInTime(a.getClockInTime())
             .clockOutTime(a.getClockOutTime())
             .status(a.getStatus())

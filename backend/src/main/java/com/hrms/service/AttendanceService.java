@@ -53,6 +53,7 @@ public class AttendanceService {
     private final WorkScheduleRepository scheduleRepo;
     private final WorksiteRepository worksiteRepo;
     private final Clock clock;
+    private final ShiftRules rules;
 
     @Transactional
     public Attendance clockIn(Long userId, LocationAttendanceRequest req, String source) {
@@ -70,7 +71,8 @@ public class AttendanceService {
             .findFirstByUserIdAndClockInTimeIsNotNullAndClockOutTimeIsNullOrderByClockInTimeDesc(userId);
         if (openOpt.isPresent()) {
             Attendance open = openOpt.get();
-            if (idempotencyKey != null && idempotencyKey.equals(open.getCheckInIdempotencyKey())) {
+            if (idempotencyKey != null && (idempotencyKey.equals(open.getCheckInIdempotencyKey())
+                    || idempotencyKey.equals(open.getReturnKey()))) {
                 log.info("[Attendance] Idempotent clock-in replay for userId={} attendanceId={}", userId, open.getId());
                 return open;
             }
@@ -80,10 +82,10 @@ public class AttendanceService {
         ZoneId siteZone = site.resolvedZoneId();
         ZonedDateTime localZdt = ZonedDateTime.ofInstant(received, siteZone);
         LocalDateTime now = localZdt.toLocalDateTime();
-        LocalDate localToday = localZdt.toLocalDate();
 
         WorkSchedule matchedSchedule = findMatchingSchedule(userId, site.getId(), received);
-        LocalDate workday = matchedSchedule != null ? matchedSchedule.getStartDate() : localToday;
+        var template = rules.template(user, site);
+        LocalDate workday = matchedSchedule != null ? matchedSchedule.getStartDate() : rules.workday(user, now, template);
 
         Attendance existing = attendanceRepo.findByUserIdAndDate(userId, workday).orElse(null);
         if (existing != null && idempotencyKey != null && idempotencyKey.equals(existing.getCheckInIdempotencyKey())) {
@@ -91,7 +93,23 @@ public class AttendanceService {
             return existing;
         }
         if (existing != null && existing.getClockInTime() != null) {
-            throw new IllegalStateException("Already clocked in for today");
+            if (idempotencyKey != null && idempotencyKey.equals(existing.getReturnKey())) return existing;
+            if (!existing.awaitingReturn() || !site.getId().equals(existing.getCheckInWorksiteId()))
+                throw new IllegalStateException("Already clocked in for today");
+            if (!received.isAfter(existing.getLunchOut()) || !received.isBefore(existing.getScheduledEndAt()))
+                throw new IllegalStateException("Submit a correction for the missing return");
+            existing.setReturnAt(received);
+            rules.lateness(existing);
+            existing.setReturnKey(idempotencyKey);
+            existing.setClockOutAt(null);
+            existing.setClockOutTime(null);
+            existing.setCheckOutIdempotencyKey(null);
+            existing.setCheckOutWorksiteName(null);
+            existing.setCheckOutWorksiteId(null);
+            existing.setCheckOutDistanceMeters(null);
+            existing.setCheckOutAccuracyMeters(null);
+            existing.setClockOutNote(null);
+            return attendanceRepo.save(existing);
         }
 
         Attendance attendance = Attendance.builder()
@@ -115,6 +133,7 @@ public class AttendanceService {
             .graceMinutes(matchedSchedule != null ? matchedSchedule.getGraceMinutes() : null)
             .build();
 
+        rules.snapshot(attendance, template, siteZone);
         Attendance saved = attendanceRepo.save(attendance);
         log.info("[Attendance] Clock-in persisted userId={} worksiteId={} source={} distanceM={} scheduled={}",
             userId, site.getId(), saved.getSource(), saved.getCheckInDistanceMeters(), matchedSchedule != null);
@@ -156,6 +175,14 @@ public class AttendanceService {
             throw new IllegalStateException("No open check-in found");
         }
 
+        if (existing.getCheckInWorksiteId() != null && !site.getId().equals(existing.getCheckInWorksiteId()))
+            throw new IllegalStateException("Worksite changed. Ask HR to review this shift.");
+        if (idempotencyKey != null && idempotencyKey.equals(existing.getLunchKey())) return existing;
+        if (existing.getLunchDue() != null && existing.getLunchOut() == null
+                && received.isBefore(existing.getLunchDue())) {
+            existing.setLunchOut(received);
+            existing.setLunchKey(idempotencyKey);
+        }
         ZoneId shiftZone = resolveShiftZone(existing, site);
         LocalDateTime now = ZonedDateTime.ofInstant(received, shiftZone).toLocalDateTime();
         existing.setClockOutTime(now);
@@ -173,6 +200,7 @@ public class AttendanceService {
         existing.setCheckOutAccuracyMeters(roundMeters(req.getAccuracyMeters()));
         existing.setCheckOutIdempotencyKey(idempotencyKey);
 
+        rules.detect(existing);
         Attendance saved = attendanceRepo.save(existing);
         log.info("[Attendance] Clock-out persisted userId={} worksiteId={} source={} distanceM={}",
             userId, site.getId(), source, saved.getCheckOutDistanceMeters());
@@ -297,6 +325,13 @@ public class AttendanceService {
         } else {
             minutes = ChronoUnit.MINUTES.between(row.getClockInTime(), row.getClockOutTime());
         }
+        if (row.getLunchOut() != null && row.getReturnAt() != null) {
+            if (row.getLunchOut().isBefore(row.getClockInAt()) || !row.getReturnAt().isAfter(row.getLunchOut())
+                    || !row.getClockOutAt().isAfter(row.getReturnAt()))
+                throw new IllegalArgumentException("Check the order of the lunch and shift punches");
+            minutes = ChronoUnit.MINUTES.between(row.getClockInAt(), row.getLunchOut())
+                + ChronoUnit.MINUTES.between(row.getReturnAt(), row.getClockOutAt());
+        }
         double hours = Math.max(0, minutes) / 60.0;
         row.setHoursWorked(Math.round(hours * 100.0) / 100.0);
         row.setOvertimeHours(Math.round(Math.max(0, hours - 8.0) * 100.0) / 100.0);
@@ -347,8 +382,14 @@ public class AttendanceService {
         }
         row.setStatus(getStatus(change.getAfterIn(), row.getClockInAt(), null));
         row.setSource("CORRECTION");
+        if (row.getId() == null) rules.snapshot(row, rules.template(user, site), zone);
+        if (change.getReturnTime() != null) row.setReturnAt(change.getReturnTime().atZone(zone).toInstant());
+        if (row.awaitingReturn()) throw new IllegalArgumentException("A missing lunch return requires a return time");
+        rules.lateness(row);
         calculateHours(row);
-        return attendanceRepo.save(row);
+        attendanceRepo.saveAndFlush(row);
+        rules.detect(row);
+        return row;
     }
 
     private AttendanceStatus getStatus(LocalDateTime clockIn, Instant clockInInstant, WorkSchedule schedule) {

@@ -7,9 +7,13 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.util.List;
+import java.time.LocalDate;
 import java.util.Optional;
 
 public interface PayrollRepository extends JpaRepository<Payroll, Long> {
+    boolean existsByUserIdAndPayPeriodStartLessThanEqualAndPayPeriodEndGreaterThanEqual(
+        Long userId, LocalDate end, LocalDate start);
+
     @Query("SELECT p FROM Payroll p JOIN FETCH p.user WHERE p.user.worksite.id = :site ORDER BY p.payPeriodEnd DESC")
     Page<Payroll> atSite(@Param("site") Long site, Pageable pageable);
 

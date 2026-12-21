@@ -107,7 +107,7 @@ public class TelegramChatService {
         if ("NO_HISTORY".equals(r.getState())) {
             return new Reply("Attendance status: No history yet.\n" + r.getMessage(), MENU);
         }
-        String label = "CHECKED_IN".equals(r.getState()) ? "Checked in (open shift)" : "Checked out";
+        String label = r.isAwaitingReturn() ? "On lunch break. Use /checkin when you return." : "CHECKED_IN".equals(r.getState()) ? "Checked in (open shift)" : "Checked out";
         String site = r.getWorksite() != null ? r.getWorksite() : "—";
         String when = time(r.getRecordedAt());
         String tz = r.getWorksiteTimezone() != null ? " (" + r.getWorksiteTimezone() + ")" : "";
@@ -128,6 +128,7 @@ public class TelegramChatService {
             return new Reply("Ask HR to assign you an active worksite before recording attendance.", MENU);
         Attendance open = attendance.findOpenShift(user.getId()).orElse(null);
         Attendance today = open != null ? open : attendance.findByUserAndDate(user.getId(), attendance.currentDateFor(user));
+        if (in && today != null && today.awaitingReturn()) today = null;
         if (today != null && today.getClockOutTime() != null)
             return new Reply("Already checked out today at " + time(today.getClockOutTime()) + ".", MENU);
         if (in && today != null && today.getClockInTime() != null)
@@ -209,9 +210,11 @@ public class TelegramChatService {
         Long userId = link.getUser().getId();
         if ("IN".equals(action)) {
             Attendance row = attendance.clockIn(userId, request, "TELEGRAM");
-            return new Reply("Checked in at " + time(row.getClockInTime()) + " · " + row.getCheckInWorksiteName() + STOP_LIVE, MENU);
+            return new Reply("Checked in at " + time(row.getReturnAt() == null ? row.getClockInTime() : java.time.LocalDateTime.ofInstant(row.getReturnAt(), java.time.ZoneId.of(row.getWorksiteTimezone()))) + " · " + row.getCheckInWorksiteName() + STOP_LIVE, MENU);
         }
         Attendance row = attendance.clockOut(userId, request, "TELEGRAM");
+        if (row.awaitingReturn()) return new Reply("Lunch checkout saved at " + time(row.getClockOutTime())
+            + ". Use /checkin when you return." + STOP_LIVE, MENU);
         return new Reply("Checked out at " + time(row.getClockOutTime()) + " · " + row.getCheckOutWorksiteName()
             + "\nHours worked: " + row.getHoursWorked() + STOP_LIVE, MENU);
     }
