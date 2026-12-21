@@ -14,8 +14,12 @@ ALTER TABLE worksites
     ADD COLUMN IF NOT EXISTS timezone VARCHAR(64) NOT NULL DEFAULT 'Asia/Phnom_Penh';
 
 -- 2. Employee Telegram reminder consent preference (F5: TRUE=opted-in, FALSE=opted-out, NULL=unset)
+-- Drop any inherited default/not-null from earlier drafts so new users never inherit consent.
 ALTER TABLE users
     ADD COLUMN IF NOT EXISTS telegram_reminders_enabled BOOLEAN;
+ALTER TABLE users
+    ALTER COLUMN telegram_reminders_enabled DROP DEFAULT,
+    ALTER COLUMN telegram_reminders_enabled DROP NOT NULL;
 
 -- 3. Dated work schedules supporting overnight shifts (F4)
 CREATE TABLE IF NOT EXISTS work_schedules (

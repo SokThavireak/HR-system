@@ -676,4 +676,82 @@ class F1ToF5AttendanceDeliveryIntegrationTest {
         assertThat(checkedOutRun.sent()).isZero();
         assertThat(fakeSender.calls.get()).isZero();
     }
+
+    @Test
+    void f5_inheritedConsentRegression_unlinkRelinkAndPreLinkOptInNeverSendWithoutFreshConsent() throws Exception {
+        // Schedule an overdue open shift for empA
+        clock.set(Instant.parse("2026-12-18T15:00:00Z"));
+        mockMvc.perform(post("/api/v1/admin/schedules")
+                .header("Authorization", "Bearer " + hrAToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"employeeId\":\"900010\",\"startDate\":\"2026-12-18\",\"startTime\":\"22:00\",\"endDate\":\"2026-12-19\",\"endTime\":\"06:00\",\"graceMinutes\":30}"))
+            .andExpect(status().isOk());
+        Attendance shift = attendanceService.clockIn(empA.getId(), fixAt(siteA, clock.instant(), "inherit-in-1"), "WEB");
+        clock.set(Instant.parse("2026-12-18T23:31:00Z"));
+
+        // 1. Unlinked employee cannot pre-opt-in before linking Telegram (409)
+        empA.setTelegramRemindersEnabled(null);
+        userRepo.save(empA);
+        mockMvc.perform(put("/api/v1/employee/telegram/preferences")
+                .header("Authorization", "Bearer " + empAToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"remindersEnabled\":true}"))
+            .andExpect(status().isConflict());
+
+        // 2. Link Telegram #1 via /start token, explicitly opt in, then unlink -> consent MUST be cleared (null)
+        MvcResult tok1 = mockMvc.perform(post("/api/v1/employee/telegram/link-token")
+                .header("Authorization", "Bearer " + empAToken))
+            .andExpect(status().isOk()).andReturn();
+        String rawToken1 = objectMapper.readTree(tok1.getResponse().getContentAsString()).get("token").asText();
+        mockMvc.perform(post("/api/v1/telegram/webhook")
+                .header("X-Telegram-Bot-Api-Secret-Token", telegramProperties.getWebhookSecret())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"message\":{\"message_id\":10,\"date\":1797600000,\"chat\":{\"id\":660001,\"type\":\"private\"},\"from\":{\"id\":660001,\"is_bot\":false,\"username\":\"old_phone\"},\"text\":\"/start " + rawToken1 + "\"}}"))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(put("/api/v1/employee/telegram/preferences")
+                .header("Authorization", "Bearer " + empAToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"remindersEnabled\":true}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.remindersEnabled").value(true));
+
+        // Unlink Telegram #1 (same path used by /logout and Super Admin revoke-telegram)
+        mockMvc.perform(delete("/api/v1/employee/telegram/link")
+                .header("Authorization", "Bearer " + empAToken))
+            .andExpect(status().isOk());
+        assertThat(userRepo.findById(empA.getId()).orElseThrow().getTelegramRemindersEnabled()).isNull();
+
+        // 3. Re-link replacement Telegram #2 -> MUST NOT inherit prior opt-in consent!
+        MvcResult tok2 = mockMvc.perform(post("/api/v1/employee/telegram/link-token")
+                .header("Authorization", "Bearer " + empAToken))
+            .andExpect(status().isOk()).andReturn();
+        String rawToken2 = objectMapper.readTree(tok2.getResponse().getContentAsString()).get("token").asText();
+        mockMvc.perform(post("/api/v1/telegram/webhook")
+                .header("X-Telegram-Bot-Api-Secret-Token", telegramProperties.getWebhookSecret())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"message\":{\"message_id\":11,\"date\":1797600100,\"chat\":{\"id\":660002,\"type\":\"private\"},\"from\":{\"id\":660002,\"is_bot\":false,\"username\":\"new_phone\"},\"text\":\"/start " + rawToken2 + "\"}}"))
+            .andExpect(status().isOk());
+
+        fakeSender.reset(new SendResult(Outcome.SENT, 200, 9100L, "OK"));
+        var afterRelink = reminderService.processDueReminders("worker-relink-check");
+        assertThat(afterRelink.suppressed()).isEqualTo(1);
+        assertThat(afterRelink.sent()).isZero();
+        assertThat(fakeSender.calls.get()).isZero();
+        assertThat(reminderRepo.findByAttendanceId(shift.getId()).orElseThrow().getLastOutcomeCode())
+            .isEqualTo("SUPPRESSED_PREFERENCE_UNSET");
+
+        // 4. After fresh explicit opt-in on Telegram #2 -> reminder delivers to new chat ID 660002
+        reminderRepo.deleteAll();
+        mockMvc.perform(put("/api/v1/employee/telegram/preferences")
+                .header("Authorization", "Bearer " + empAToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"remindersEnabled\":true}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.remindersEnabled").value(true));
+
+        var afterFreshOptIn = reminderService.processDueReminders("worker-fresh-optin");
+        assertThat(afterFreshOptIn.sent()).isEqualTo(1);
+        assertThat(fakeSender.sentChats).containsExactly(660002L);
+    }
 }

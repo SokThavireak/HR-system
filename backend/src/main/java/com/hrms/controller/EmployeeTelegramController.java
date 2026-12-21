@@ -46,9 +46,7 @@ public class EmployeeTelegramController {
             @AuthenticationPrincipal UserDetails ud,
             @RequestBody PreferenceRequest req) {
         boolean enabled = req != null && Boolean.TRUE.equals(req.remindersEnabled());
-        User user = currentUser(ud);
-        user.setTelegramRemindersEnabled(enabled);
-        userRepo.save(user);
-        return ResponseEntity.ok(Map.of("remindersEnabled", enabled));
+        boolean saved = telegramService.updateReminderPreference(currentUser(ud).getId(), enabled);
+        return ResponseEntity.ok(Map.of("remindersEnabled", saved));
     }
 }

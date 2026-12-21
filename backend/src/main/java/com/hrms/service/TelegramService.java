@@ -157,6 +157,10 @@ public class TelegramService {
         token.setUsedAt(now);
         tokenRepo.save(token);
 
+        // Never inherit reminder consent from a prior link or pre-link state
+        user.setTelegramRemindersEnabled(null);
+        userRepo.save(user);
+
         TelegramAccountLink link = linkRepo.findByUserId(user.getId()).orElseGet(() ->
             TelegramAccountLink.builder().user(user).build());
         link.setTelegramUserId(telegramUserId);
@@ -177,12 +181,26 @@ public class TelegramService {
 
     @Transactional
     public void unlinkTelegram(Long userId) {
-        userRepo.findByIdForUpdate(userId).orElseThrow();
+        User user = userRepo.findByIdForUpdate(userId).orElseThrow();
+        user.setTelegramRemindersEnabled(null);
+        userRepo.save(user);
         tokenRepo.findByUserIdAndUsedAtIsNull(userId).forEach(token -> token.setUsedAt(Instant.now()));
         linkRepo.findByUserId(userId).ifPresent(link -> {
             linkRepo.delete(link);
             log.info("[Telegram] Unlinked Telegram account for userId={}", userId);
         });
+    }
+
+    @Transactional
+    public boolean updateReminderPreference(Long userId, boolean enabled) {
+        User user = userRepo.findByIdForUpdate(userId).orElseThrow();
+        requireEmployee(user);
+        if (enabled && linkRepo.findByUserIdAndActiveTrue(userId).isEmpty()) {
+            throw new IllegalStateException("Link your Telegram account before enabling missed-checkout reminders");
+        }
+        user.setTelegramRemindersEnabled(enabled);
+        userRepo.save(user);
+        return enabled;
     }
 
     public Map<String, Object> getLinkStatus(Long userId) {
@@ -306,6 +324,9 @@ public class TelegramService {
             throw new IllegalStateException("Account already connected. Use /logout or unlink Telegram in My Profile first.");
 
         Instant now = Instant.now();
+        // Never inherit reminder consent from a prior link or pre-link state
+        user.setTelegramRemindersEnabled(null);
+        userRepo.save(user);
         tokenRepo.findByUserIdAndUsedAtIsNull(user.getId()).forEach(token -> token.setUsedAt(now));
         var link = linkRepo.save(TelegramAccountLink.builder().user(user).telegramUserId(sender)
             .telegramUsername(verified.username()).linkedAt(now).build());
