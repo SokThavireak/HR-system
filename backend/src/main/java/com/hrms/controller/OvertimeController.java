@@ -152,7 +152,8 @@ public class OvertimeController {
         if (decision.status() != Status.APPROVED && decision.status() != Status.REJECTED) {
             throw new IllegalArgumentException("Choose approve or reject");
         }
-        if (row.getAttendanceId() != null && !java.util.Objects.equals(row.getVersion(), decision.version()))
+        if ((row.getAttendanceId() != null || decision.version() != null)
+                && !java.util.Objects.equals(row.getVersion(), decision.version()))
             throw new IllegalStateException("Overtime changed. Refresh before reviewing");
         if (row.getMinutes() <= 0) throw new IllegalStateException("No overtime remains");
         row.setDecisionNote(requiredText(decision.note()));

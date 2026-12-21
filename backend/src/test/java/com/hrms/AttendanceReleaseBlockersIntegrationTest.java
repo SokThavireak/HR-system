@@ -254,6 +254,15 @@ class AttendanceReleaseBlockersIntegrationTest {
             .andExpect(jsonPath("$.minutes").value(150))
             .andExpect(jsonPath("$.periods.length()").value(2));
 
+        // Stale version from before amendment MUST be rejected (409) so pending edits require fresh review
+        mvc.perform(post("/api/v1/admin/overtime/" + rev1Id + "/decision")
+                .header("Authorization", hrToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"status":"APPROVED","note":"Stale review","version":0}
+                    """))
+            .andExpect(status().isConflict());
+
         // HR rejects rev1 with visible note
         mvc.perform(post("/api/v1/admin/overtime/" + rev1Id + "/decision")
                 .header("Authorization", hrToken)
@@ -377,7 +386,11 @@ class AttendanceReleaseBlockersIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("PENDING"));
 
-        // Super Admin A attempts final approval -> MUST be denied (409) and leave attendance unchanged!
+        AttendanceCorrection corrBeforeDecision = correctionRepo.findById(correctionId).orElseThrow();
+        Long attVersionBefore = attBefore.getVersion();
+        Long corrVersionBefore = corrBeforeDecision.getVersion();
+
+        // Super Admin A attempts final approval -> MUST be denied (409) and leave both request and attendance unchanged!
         mvc.perform(post("/api/v1/super-admin/corrections/" + correctionId + "/approve")
                 .header("X-Worksite-Id", site.getId())
                 .header("Authorization", tokenA)
@@ -387,11 +400,32 @@ class AttendanceReleaseBlockersIntegrationTest {
                     """))
             .andExpect(status().isConflict());
 
+        // Super Admin A attempts final rejection -> MUST also be denied (409) and leave both unchanged!
+        mvc.perform(post("/api/v1/super-admin/corrections/" + correctionId + "/reject")
+                .header("X-Worksite-Id", site.getId())
+                .header("Authorization", tokenA)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"note":"Self-rejecting forwarded correction"}
+                    """))
+            .andExpect(status().isConflict());
+
         Attendance attAfterDenied = attendanceRepo.findById(attBefore.getId()).orElseThrow();
         assertThat(attAfterDenied.getClockInTime()).isEqualTo(LocalDateTime.of(2026, 12, 17, 8, 30));
+        assertThat(attAfterDenied.getClockOutTime()).isEqualTo(LocalDateTime.of(2026, 12, 17, 17, 0));
+        assertThat(attAfterDenied.getHoursWorked()).isEqualTo(8.5);
+        assertThat(attAfterDenied.getOvertimeHours()).isEqualTo(0.5);
+        assertThat(attAfterDenied.getStatus()).isEqualTo(Attendance.AttendanceStatus.PRESENT);
+        assertThat(attAfterDenied.getVersion()).isEqualTo(attVersionBefore);
+
         AttendanceCorrection corrAfterDenied = correctionRepo.findById(correctionId).orElseThrow();
         assertThat(corrAfterDenied.getStatus()).isEqualTo("PENDING");
+        assertThat(corrAfterDenied.getHrReviewerId()).isEqualTo(superAdminA.getId());
+        assertThat(corrAfterDenied.getHrReviewNote()).isEqualTo("Forwarded by Super Admin A");
         assertThat(corrAfterDenied.getDeciderId()).isNull();
+        assertThat(corrAfterDenied.getDecidedAt()).isNull();
+        assertThat(corrAfterDenied.getDecisionNote()).isNull();
+        assertThat(corrAfterDenied.getVersion()).isEqualTo(corrVersionBefore);
 
         // Different authorized Super Admin B approves -> succeeds ONCE and applies correction!
         String tokenB = bearer(superAdminB, Role.RoleName.ROLE_SUPER_ADMIN);
@@ -407,6 +441,15 @@ class AttendanceReleaseBlockersIntegrationTest {
 
         Attendance attAfterApproved = attendanceRepo.findById(attBefore.getId()).orElseThrow();
         assertThat(attAfterApproved.getClockInTime()).isEqualTo(LocalDateTime.of(2026, 12, 17, 8, 0));
+        assertThat(attAfterApproved.getClockOutTime()).isEqualTo(LocalDateTime.of(2026, 12, 17, 17, 0));
+        assertThat(attAfterApproved.getHoursWorked()).isEqualTo(9.0);
+        assertThat(attAfterApproved.getOvertimeHours()).isEqualTo(1.0);
+
+        AttendanceCorrection corrAfterApproved = correctionRepo.findById(correctionId).orElseThrow();
+        assertThat(corrAfterApproved.getStatus()).isEqualTo("APPROVED");
+        assertThat(corrAfterApproved.getDeciderId()).isEqualTo(superAdminB.getId());
+        assertThat(corrAfterApproved.getDecidedAt()).isNotNull();
+        assertThat(corrAfterApproved.getDecisionNote()).isEqualTo("Independent Super Admin approval");
 
         // Repeat approval attempt -> denied (409)
         mvc.perform(post("/api/v1/super-admin/corrections/" + correctionId + "/approve")
@@ -550,5 +593,424 @@ class AttendanceReleaseBlockersIntegrationTest {
                     """))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("APPROVED"));
+    }
+
+    @Test
+    void hrPay01ReproducesClaudeDecemberCaseWithExactComponentAssertions() throws Exception {
+        Worksite north = sites.save(Worksite.builder()
+            .name("Claude Payroll North")
+            .active(true)
+            .latitude(11.55)
+            .longitude(104.91)
+            .timezone("Asia/Phnom_Penh")
+            .geofenceRadiusMeters(100.0)
+            .build());
+
+        // Claude's fictional December case: $12,000/yr = $1,000/mo, 8 fixture hrs -> $125/hr, 1.5x OT
+        User empApproved = createUser("912001", Role.RoleName.ROLE_EMPLOYEE, north, new BigDecimal("12000.00"));
+        User empRejected = createUser("912002", Role.RoleName.ROLE_EMPLOYEE, north, new BigDecimal("12000.00"));
+        User empPending = createUser("912003", Role.RoleName.ROLE_EMPLOYEE, north, new BigDecimal("12000.00"));
+        User empIncomplete = createUser("912004", Role.RoleName.ROLE_EMPLOYEE, north, new BigDecimal("12000.00"));
+        User hr = createUser("912010", Role.RoleName.ROLE_HR_ADMIN, north, new BigDecimal("24000.00"));
+
+        String hrToken = bearer(hr, Role.RoleName.ROLE_HR_ADMIN);
+        LocalDate workday = LocalDate.of(2026, 12, 18);
+        LocalDate periodStart = LocalDate.of(2026, 12, 1);
+        LocalDate periodEnd = LocalDate.of(2026, 12, 31);
+
+        // 9.5 actual hours worked (08:00-18:30 minus 1h lunch -> 9.5h; 1.5h = 90 min beyond 8h)
+        Attendance approvedAtt = attendanceRepo.save(Attendance.builder()
+            .user(empApproved)
+            .date(workday)
+            .clockInTime(LocalDateTime.of(2026, 12, 18, 8, 0))
+            .clockOutTime(LocalDateTime.of(2026, 12, 18, 18, 30))
+            .checkInWorksiteId(north.getId())
+            .checkOutWorksiteId(north.getId())
+            .hoursWorked(9.5)
+            .overtimeHours(1.5)
+            .lateMinutes(0)
+            .status(Attendance.AttendanceStatus.PRESENT)
+            .build());
+        for (User emp : List.of(empRejected, empPending)) {
+            attendanceRepo.save(Attendance.builder()
+                .user(emp)
+                .date(workday)
+                .clockInTime(LocalDateTime.of(2026, 12, 18, 8, 0))
+                .clockOutTime(LocalDateTime.of(2026, 12, 18, 18, 30))
+                .checkInWorksiteId(north.getId())
+                .checkOutWorksiteId(north.getId())
+                .hoursWorked(9.5)
+                .overtimeHours(1.5)
+                .lateMinutes(0)
+                .status(Attendance.AttendanceStatus.PRESENT)
+                .build());
+        }
+        // Missing checkout record for empIncomplete
+        attendanceRepo.save(Attendance.builder()
+            .user(empIncomplete)
+            .date(workday)
+            .clockInTime(LocalDateTime.of(2026, 12, 18, 8, 0))
+            .clockOutTime(null)
+            .checkInWorksiteId(north.getId())
+            .hoursWorked(0.0)
+            .overtimeHours(0.0)
+            .lateMinutes(0)
+            .status(Attendance.AttendanceStatus.PRESENT)
+            .build());
+
+        // Approved 90-minute OT request
+        long approvedOtId = json.readTree(mvc.perform(post("/api/v1/employee/overtime")
+                .header("Authorization", bearer(empApproved, Role.RoleName.ROLE_EMPLOYEE))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"workday":"2026-12-18","minutes":90,"reason":"December closing"}
+                    """))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString()).get("id").asLong();
+        mvc.perform(post("/api/v1/admin/overtime/" + approvedOtId + "/decision")
+                .header("Authorization", hrToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"status":"APPROVED","note":"Verified 90m closing"}
+                    """))
+            .andExpect(status().isOk());
+
+        // Approving OT must not mutate attendance punches or hours
+        Attendance approvedAttAfterOt = attendanceRepo.findById(approvedAtt.getId()).orElseThrow();
+        assertThat(approvedAttAfterOt.getClockInTime()).isEqualTo(LocalDateTime.of(2026, 12, 18, 8, 0));
+        assertThat(approvedAttAfterOt.getClockOutTime()).isEqualTo(LocalDateTime.of(2026, 12, 18, 18, 30));
+        assertThat(approvedAttAfterOt.getHoursWorked()).isEqualTo(9.5);
+
+        // Rejected 90-minute OT request
+        long rejectedOtId = json.readTree(mvc.perform(post("/api/v1/employee/overtime")
+                .header("Authorization", bearer(empRejected, Role.RoleName.ROLE_EMPLOYEE))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"workday":"2026-12-18","minutes":90,"reason":"Unapproved stay"}
+                    """))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString()).get("id").asLong();
+        mvc.perform(post("/api/v1/admin/overtime/" + rejectedOtId + "/decision")
+                .header("Authorization", hrToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"status":"REJECTED","note":"Not pre-approved"}
+                    """))
+            .andExpect(status().isOk());
+
+        // Pending 90-minute OT request
+        mvc.perform(post("/api/v1/employee/overtime")
+                .header("Authorization", bearer(empPending, Role.RoleName.ROLE_EMPLOYEE))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"workday":"2026-12-18","minutes":90,"reason":"Awaiting review"}
+                    """))
+            .andExpect(status().isOk());
+
+        // Even an approved OT request on a day with a missing checkout MUST NOT authorize pay
+        long incompleteOtId = json.readTree(mvc.perform(post("/api/v1/employee/overtime")
+                .header("Authorization", bearer(empIncomplete, Role.RoleName.ROLE_EMPLOYEE))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"workday":"2026-12-18","minutes":90,"reason":"Forgot checkout"}
+                    """))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString()).get("id").asLong();
+        mvc.perform(post("/api/v1/admin/overtime/" + incompleteOtId + "/decision")
+                .header("Authorization", hrToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"status":"APPROVED","note":"Approved before checkout check"}
+                    """))
+            .andExpect(status().isOk());
+
+        // Generate via REST API and verify every component so no compensating error can hide the defect
+        String approvedPayrollJson = mvc.perform(post("/api/v1/admin/payroll/calculate")
+                .header("Authorization", hrToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"employeeId":"912001","fullTimeWorkHours":8,"taxDeduction":0,"insuranceDeduction":0,"otherDeductions":0,"payPeriodStart":"2026-12-01","payPeriodEnd":"2026-12-31"}
+                    """))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        JsonNode pApp = json.readTree(approvedPayrollJson);
+        assertThat(pApp.get("baseSalary").decimalValue()).isEqualByComparingTo("1000.00");
+        assertThat(pApp.get("fullTimeWorkHours").asDouble()).isEqualTo(8.0);
+        assertThat(pApp.get("actualWorkHours").asDouble()).isEqualTo(9.5);
+        assertThat(pApp.get("overtimeHours").asDouble()).isEqualTo(1.5);
+        assertThat(pApp.get("overtimePay").decimalValue()).isEqualByComparingTo("281.25");
+        assertThat(pApp.get("extraSalary").decimalValue()).isEqualByComparingTo("0.00");
+        assertThat(pApp.get("ilPayout").decimalValue()).isEqualByComparingTo("0.00");
+        assertThat(pApp.get("lateDeduction").decimalValue()).isEqualByComparingTo("0.00");
+        assertThat(pApp.get("outingDeduction").decimalValue()).isEqualByComparingTo("0.00");
+        assertThat(pApp.get("taxDeduction").decimalValue()).isEqualByComparingTo("0.00");
+        assertThat(pApp.get("insuranceDeduction").decimalValue()).isEqualByComparingTo("0.00");
+        assertThat(pApp.get("otherDeductions").decimalValue()).isEqualByComparingTo("0.00");
+        assertThat(pApp.get("grossSalary").decimalValue()).isEqualByComparingTo("1281.25");
+        assertThat(pApp.get("totalDeductions").decimalValue()).isEqualByComparingTo("0.00");
+        assertThat(pApp.get("netSalary").decimalValue()).isEqualByComparingTo("1281.25");
+
+        // Idempotent retry returns the same payroll record without duplicating pay
+        String retryPayrollJson = mvc.perform(post("/api/v1/admin/payroll/calculate")
+                .header("Authorization", hrToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"employeeId":"912001","fullTimeWorkHours":8,"taxDeduction":0,"insuranceDeduction":0,"otherDeductions":0,"payPeriodStart":"2026-12-01","payPeriodEnd":"2026-12-31"}
+                    """))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        JsonNode pRetry = json.readTree(retryPayrollJson);
+        assertThat(pRetry.get("id").asLong()).isEqualTo(pApp.get("id").asLong());
+        assertThat(pRetry.get("netSalary").decimalValue()).isEqualByComparingTo("1281.25");
+
+        // Rejected 90 minutes -> $0 OT, $0 extraSalary, gross/net = $1,000.00
+        String rejectedPayrollJson = mvc.perform(post("/api/v1/admin/payroll/calculate")
+                .header("Authorization", hrToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"employeeId":"912002","fullTimeWorkHours":8,"taxDeduction":0,"insuranceDeduction":0,"otherDeductions":0,"payPeriodStart":"2026-12-01","payPeriodEnd":"2026-12-31"}
+                    """))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        JsonNode pRej = json.readTree(rejectedPayrollJson);
+        assertThat(pRej.get("baseSalary").decimalValue()).isEqualByComparingTo("1000.00");
+        assertThat(pRej.get("actualWorkHours").asDouble()).isEqualTo(9.5);
+        assertThat(pRej.get("overtimeHours").asDouble()).isEqualTo(0.0);
+        assertThat(pRej.get("overtimePay").decimalValue()).isEqualByComparingTo("0.00");
+        assertThat(pRej.get("extraSalary").decimalValue()).isEqualByComparingTo("0.00");
+        assertThat(pRej.get("ilPayout").decimalValue()).isEqualByComparingTo("0.00");
+        assertThat(pRej.get("lateDeduction").decimalValue()).isEqualByComparingTo("0.00");
+        assertThat(pRej.get("outingDeduction").decimalValue()).isEqualByComparingTo("0.00");
+        assertThat(pRej.get("grossSalary").decimalValue()).isEqualByComparingTo("1000.00");
+        assertThat(pRej.get("totalDeductions").decimalValue()).isEqualByComparingTo("0.00");
+        assertThat(pRej.get("netSalary").decimalValue()).isEqualByComparingTo("1000.00");
+
+        // Pending OT blocks generation (409)
+        mvc.perform(post("/api/v1/admin/payroll/calculate")
+                .header("Authorization", hrToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"employeeId":"912003","fullTimeWorkHours":8,"taxDeduction":0,"insuranceDeduction":0,"otherDeductions":0,"payPeriodStart":"2026-12-01","payPeriodEnd":"2026-12-31"}
+                    """))
+            .andExpect(status().isConflict());
+
+        // Missing checkout blocks generation (409) — never authorizes pay
+        mvc.perform(post("/api/v1/admin/payroll/calculate")
+                .header("Authorization", hrToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"employeeId":"912004","fullTimeWorkHours":8,"taxDeduction":0,"insuranceDeduction":0,"otherDeductions":0,"payPeriodStart":"2026-12-01","payPeriodEnd":"2026-12-31"}
+                    """))
+            .andExpect(status().isConflict());
+    }
+
+    @Test
+    void hrCor01MissingShiftDeniesForwarderApprovalAndRejectionAndAllowsIndependentDecision() throws Exception {
+        Worksite north = sites.save(Worksite.builder()
+            .name("North")
+            .active(true)
+            .latitude(11.55)
+            .longitude(104.91)
+            .timezone("Asia/Phnom_Penh")
+            .geofenceRadiusMeters(100.0)
+            .build());
+        Worksite south = sites.save(Worksite.builder()
+            .name("South")
+            .active(true)
+            .latitude(12.00)
+            .longitude(104.00)
+            .timezone("Asia/Phnom_Penh")
+            .geofenceRadiusMeters(100.0)
+            .build());
+
+        User emp = createUser("912101", Role.RoleName.ROLE_EMPLOYEE, north, new BigDecimal("12000.00"));
+        User hrNorth = createUser("912102", Role.RoleName.ROLE_HR_ADMIN, north, null);
+        User hrSouth = createUser("912103", Role.RoleName.ROLE_HR_ADMIN, south, null);
+        User hrViewer = createUser("912104", Role.RoleName.ROLE_HR_VIEWER, north, null);
+        User superViewer = createUser("912105", Role.RoleName.ROLE_SUPER_ADMIN_VIEWER, north, null);
+        User superAdminA = createUser("912106", Role.RoleName.ROLE_SUPER_ADMIN, null, null);
+        User superAdminB = createUser("912107", Role.RoleName.ROLE_SUPER_ADMIN, null, null);
+
+        String empToken = bearer(emp, Role.RoleName.ROLE_EMPLOYEE);
+        String tokenA = bearer(superAdminA, Role.RoleName.ROLE_SUPER_ADMIN);
+        String tokenAFreshSession = bearer(superAdminA, Role.RoleName.ROLE_SUPER_ADMIN);
+        String tokenB = bearer(superAdminB, Role.RoleName.ROLE_SUPER_ADMIN);
+
+        // Employee at North submits two missing-shift corrections (zero attendance rows exist)
+        long corr1Id = json.readTree(mvc.perform(post("/api/v1/employee/attendance/corrections")
+                .header("Authorization", empToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"workday":"2026-12-10","start":"08:00","end":"17:00","reason":"Missing Dec 10 punch"}
+                    """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("SUBMITTED_TO_HR"))
+            .andReturn().getResponse().getContentAsString()).get("id").asLong();
+
+        long corr2Id = json.readTree(mvc.perform(post("/api/v1/employee/attendance/corrections")
+                .header("Authorization", empToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"workday":"2026-12-11","start":"08:00","end":"17:00","reason":"Missing Dec 11 punch"}
+                    """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("SUBMITTED_TO_HR"))
+            .andReturn().getResponse().getContentAsString()).get("id").asLong();
+
+        // Cross-site HR (South) MUST NOT forward North's correction
+        mvc.perform(post("/api/v1/admin/attendance/corrections/" + corr1Id + "/review")
+                .header("Authorization", bearer(hrSouth, Role.RoleName.ROLE_HR_ADMIN))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"action":"forward","note":"Cross-site attempt"}
+                    """))
+            .andExpect(status().isForbidden());
+
+        // Super Admin A selects North and forwards both pending records
+        for (long cid : List.of(corr1Id, corr2Id)) {
+            mvc.perform(post("/api/v1/admin/attendance/corrections/" + cid + "/review")
+                    .header("Authorization", tokenA)
+                    .header("X-Worksite-Id", north.getId())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {"action":"forward","note":"Forwarded by Super Admin A"}
+                        """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PENDING"));
+        }
+
+        long attCountBefore = attendanceRepo.findByUserIdAndDateBetweenOrderByDateDesc(
+            emp.getId(), LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31)).size();
+        assertThat(attCountBefore).isZero();
+        Long c1VersionBefore = correctionRepo.findById(corr1Id).orElseThrow().getVersion();
+        Long c2VersionBefore = correctionRepo.findById(corr2Id).orElseThrow().getVersion();
+
+        // C1: Forwarder (Super Admin A) denied on BOTH approval (record 1) and rejection (record 2),
+        // including with a fresh session token, wrong site, or missing site header
+        mvc.perform(post("/api/v1/super-admin/corrections/" + corr1Id + "/approve")
+                .header("Authorization", tokenAFreshSession)
+                .header("X-Worksite-Id", north.getId())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"note":"Self-approve attempt"}
+                    """))
+            .andExpect(status().isConflict());
+        mvc.perform(post("/api/v1/super-admin/corrections/" + corr2Id + "/reject")
+                .header("Authorization", tokenAFreshSession)
+                .header("X-Worksite-Id", north.getId())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"note":"Self-reject attempt"}
+                    """))
+            .andExpect(status().isConflict());
+        mvc.perform(post("/api/v1/super-admin/corrections/" + corr1Id + "/approve")
+                .header("Authorization", tokenA)
+                .header("X-Worksite-Id", south.getId())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"note":"Wrong site attempt"}
+                    """))
+            .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/super-admin/corrections/" + corr1Id + "/approve")
+                .header("Authorization", tokenA)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"note":"Missing site header"}
+                    """))
+            .andExpect(status().isForbidden());
+
+        // C2: Deny employees, viewers, and site HR from final decisions
+        for (String unauthorized : List.of(
+                empToken,
+                bearer(hrViewer, Role.RoleName.ROLE_HR_VIEWER),
+                bearer(superViewer, Role.RoleName.ROLE_SUPER_ADMIN_VIEWER),
+                bearer(hrNorth, Role.RoleName.ROLE_HR_ADMIN))) {
+            mvc.perform(post("/api/v1/super-admin/corrections/" + corr1Id + "/approve")
+                    .header("Authorization", unauthorized)
+                    .header("X-Worksite-Id", north.getId())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {"note":"Unauthorized role"}
+                        """))
+                .andExpect(status().isForbidden());
+        }
+
+        // Verify both requests remain PENDING with no final decision fields and attendance count is still 0
+        for (var entry : List.of(java.util.Map.entry(corr1Id, c1VersionBefore), java.util.Map.entry(corr2Id, c2VersionBefore))) {
+            AttendanceCorrection c = correctionRepo.findById(entry.getKey()).orElseThrow();
+            assertThat(c.getStatus()).isEqualTo("PENDING");
+            assertThat(c.getHrReviewerId()).isEqualTo(superAdminA.getId());
+            assertThat(c.getDeciderId()).isNull();
+            assertThat(c.getDecidedAt()).isNull();
+            assertThat(c.getDecisionNote()).isNull();
+            assertThat(c.getVersion()).isEqualTo(entry.getValue());
+        }
+        assertThat(attendanceRepo.findByUserIdAndDateBetweenOrderByDateDesc(
+            emp.getId(), LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31))).isEmpty();
+
+        // Different authorized Super Admin B completes record 1 (approve) and record 2 (reject) once
+        mvc.perform(post("/api/v1/super-admin/corrections/" + corr1Id + "/approve")
+                .header("Authorization", tokenB)
+                .header("X-Worksite-Id", north.getId())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"note":"Independent approval by Super Admin B"}
+                    """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("APPROVED"));
+
+        // Replay on approved record 1 -> 409
+        mvc.perform(post("/api/v1/super-admin/corrections/" + corr1Id + "/approve")
+                .header("Authorization", tokenB)
+                .header("X-Worksite-Id", north.getId())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"note":"Replay"}
+                    """))
+            .andExpect(status().isConflict());
+
+        // Reject record 2 -> 200 OK, no attendance row written for Dec 11
+        mvc.perform(post("/api/v1/super-admin/corrections/" + corr2Id + "/reject")
+                .header("Authorization", tokenB)
+                .header("X-Worksite-Id", north.getId())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"note":"Independent rejection by Super Admin B"}
+                    """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("REJECTED"));
+
+        // Replay on rejected record 2 -> 409
+        mvc.perform(post("/api/v1/super-admin/corrections/" + corr2Id + "/approve")
+                .header("Authorization", tokenB)
+                .header("X-Worksite-Id", north.getId())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"note":"Late approve after reject"}
+                    """))
+            .andExpect(status().isConflict());
+
+        // Final DB verification: exactly 1 attendance row (Dec 10), zero for Dec 11, full audit trail preserved
+        List<Attendance> finalRows = attendanceRepo.findByUserIdAndDateBetweenOrderByDateDesc(
+            emp.getId(), LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31));
+        assertThat(finalRows).hasSize(1);
+        assertThat(finalRows.get(0).getDate()).isEqualTo(LocalDate.of(2026, 12, 10));
+        assertThat(finalRows.get(0).getClockInTime()).isEqualTo(LocalDateTime.of(2026, 12, 10, 8, 0));
+        assertThat(finalRows.get(0).getClockOutTime()).isEqualTo(LocalDateTime.of(2026, 12, 10, 17, 0));
+        assertThat(finalRows.get(0).getHoursWorked()).isEqualTo(9.0);
+
+        AttendanceCorrection finalC1 = correctionRepo.findById(corr1Id).orElseThrow();
+        assertThat(finalC1.getStatus()).isEqualTo("APPROVED");
+        assertThat(finalC1.getHrReviewerId()).isEqualTo(superAdminA.getId());
+        assertThat(finalC1.getDeciderId()).isEqualTo(superAdminB.getId());
+        assertThat(finalC1.getDecidedAt()).isNotNull();
+        assertThat(finalC1.getDecisionNote()).isEqualTo("Independent approval by Super Admin B");
+
+        AttendanceCorrection finalC2 = correctionRepo.findById(corr2Id).orElseThrow();
+        assertThat(finalC2.getStatus()).isEqualTo("REJECTED");
+        assertThat(finalC2.getHrReviewerId()).isEqualTo(superAdminA.getId());
+        assertThat(finalC2.getDeciderId()).isEqualTo(superAdminB.getId());
+        assertThat(finalC2.getDecidedAt()).isNotNull();
+        assertThat(finalC2.getDecisionNote()).isEqualTo("Independent rejection by Super Admin B");
     }
 }
