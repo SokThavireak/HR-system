@@ -206,6 +206,9 @@ public class MissedCheckoutReminderService {
         if (user == null || !Boolean.TRUE.equals(user.getActive())) {
             return new DeliveryPlan(null, null, null, "SUPPRESSED_USER_INACTIVE");
         }
+        if (user.getTelegramRemindersEnabled() == null) {
+            return new DeliveryPlan(null, null, null, "SUPPRESSED_PREFERENCE_UNSET");
+        }
         if (!Boolean.TRUE.equals(user.getTelegramRemindersEnabled())) {
             return new DeliveryPlan(null, null, null, "SUPPRESSED_PREFERENCE_DISABLED");
         }

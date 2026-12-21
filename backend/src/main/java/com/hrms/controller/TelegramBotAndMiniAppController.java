@@ -24,6 +24,10 @@ public class TelegramBotAndMiniAppController {
     private final TelegramService telegramService;
     private final TelegramBotApiClient botApiClient;
     private final TelegramChatService chat;
+    private final com.hrms.repository.AttendanceRepository attendanceRepo;
+    private final com.hrms.repository.AttendanceCorrectionRepository correctionRepo;
+    private final com.hrms.service.AttendanceService attendanceService;
+    private final AttendanceCorrectionController correctionController;
 
     @PostMapping("/webhook")
     public ResponseEntity<Map<String, Object>> handleWebhook(
@@ -114,5 +118,45 @@ public class TelegramBotAndMiniAppController {
             @RequestHeader(value = "X-Telegram-Status-Token", required = false) String statusToken) {
         return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
             .body(telegramService.getMiniAppStatus(statusToken));
+    }
+
+    @GetMapping("/mini-app/history")
+    public ResponseEntity<java.util.List<com.hrms.dto.AttendanceResponse>> miniAppHistory(
+            @RequestHeader(value = "X-Telegram-Status-Token", required = false) String statusToken,
+            @RequestParam(defaultValue = "2025-01-01") java.time.LocalDate from,
+            @RequestParam(defaultValue = "2027-12-31") java.time.LocalDate to) {
+        var user = telegramService.resolveMiniAppEmployee(statusToken);
+        java.time.Instant now = attendanceService.nowInstant();
+        var myCorrections = correctionRepo.findByUserIdOrderByIdDesc(user.getId());
+        var list = attendanceRepo.findByUserIdAndDateBetweenOrderByDateDesc(user.getId(), from, to)
+            .stream()
+            .map(row -> {
+                String corrStatus = myCorrections.stream()
+                    .filter(c -> java.util.Objects.equals(c.getOriginalId(), row.getId())
+                        || java.util.Objects.equals(c.getWorkday(), row.getDate()))
+                    .map(com.hrms.entity.AttendanceCorrection::getStatus)
+                    .findFirst()
+                    .orElse(null);
+                return com.hrms.dto.AttendanceResponse.from(row, now, corrStatus);
+            })
+            .toList();
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(list);
+    }
+
+    @GetMapping("/mini-app/corrections")
+    public ResponseEntity<java.util.List<com.hrms.dto.AttendanceCorrectionResponse>> miniAppCorrections(
+            @RequestHeader(value = "X-Telegram-Status-Token", required = false) String statusToken) {
+        var user = telegramService.resolveMiniAppEmployee(statusToken);
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+            .body(correctionController.listEmployeeCorrections(user.getId()));
+    }
+
+    @PostMapping("/mini-app/corrections")
+    public ResponseEntity<com.hrms.dto.AttendanceCorrectionResponse> miniAppSubmitCorrection(
+            @RequestHeader(value = "X-Telegram-Status-Token", required = false) String statusToken,
+            @RequestBody AttendanceCorrectionController.EmployeeRequest input) {
+        var user = telegramService.resolveMiniAppEmployee(statusToken);
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+            .body(correctionController.submitEmployeeCorrection(user, input));
     }
 }

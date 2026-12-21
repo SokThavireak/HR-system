@@ -3,7 +3,7 @@ import { employeeService } from '../services/employeeService';
 
 export default function TelegramSettings() {
   const [linked, setLinked] = useState(null);
-  const [remindersEnabled, setRemindersEnabled] = useState(true);
+  const [remindersEnabled, setRemindersEnabled] = useState(false);
   const [link, setLink] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -12,7 +12,7 @@ export default function TelegramSettings() {
     try {
       const { data } = await employeeService.getTelegramStatus();
       setLinked(data.linked);
-      if (typeof data.remindersEnabled === 'boolean') setRemindersEnabled(data.remindersEnabled);
+      setRemindersEnabled(data.remindersEnabled === true);
       if (data.linked) setLink('');
       setMessage('');
     } catch (error) { setMessage(error.message); }

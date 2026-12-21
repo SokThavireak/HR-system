@@ -315,11 +315,26 @@ class F1ToF5AttendanceDeliveryIntegrationTest {
             .andReturn();
         String statusToken = objectMapper.readTree(sessionRes.getResponse().getContentAsString()).get("statusToken").asText();
 
+        // Compare shift count before and after read-only status checks (must remain 1)
+        long countBeforeRead = attendanceRepo.count();
         mockMvc.perform(get("/api/v1/telegram/mini-app/status")
                 .header("X-Telegram-Status-Token", statusToken))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.state").value("CHECKED_IN"))
             .andExpect(jsonPath("$.openShift").value(true));
+        assertThat(attendanceRepo.count()).isEqualTo(countBeforeRead);
+
+        // Interrupted session recovery: invalid token -> 401; reopening with fresh signed initData recovers saved receipt
+        mockMvc.perform(get("/api/v1/telegram/mini-app/status")
+                .header("X-Telegram-Status-Token", "expired-or-interrupted-token"))
+            .andExpect(status().isUnauthorized());
+        String freshInitData = signedInitData(77001122L, "nora_tg", Instant.now().getEpochSecond());
+        mockMvc.perform(post("/api/v1/telegram/mini-app/session")
+                .header("X-Telegram-Init-Data", freshInitData))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.receipt.state").value("CHECKED_IN"))
+            .andExpect(jsonPath("$.receipt.worksite").value("North Plant"));
+        assertThat(attendanceRepo.count()).isEqualTo(countBeforeRead);
 
         // 7. Cutoff boundaries: scheduledEndAt = 2026-12-18T23:00:00Z (06:00 local), grace = 30m -> cutoff = 23:30:00Z
         // 1s before cutoff -> NOT overdue
@@ -416,12 +431,59 @@ class F1ToF5AttendanceDeliveryIntegrationTest {
         // Attendance remains unchanged while pending
         assertThat(attendanceRepo.findByUserIdAndDate(empA.getId(), LocalDate.of(2026, 12, 17))).isEmpty();
 
-        // F2 Site isolation: Site A HR sees 1 exception; Site B HR sees 0 and gets 403 on Site A detail & review!
+        // F2 Site isolation + worksite-local daily filter (?date=YYYY-MM-DD):
         mockMvc.perform(get("/api/v1/admin/attendance/exceptions")
+                .param("date", "2026-12-17")
                 .header("Authorization", "Bearer " + hrAToken))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.counts.total").value(1))
-            .andExpect(jsonPath("$.counts.pendingHrCorrections").value(1));
+            .andExpect(jsonPath("$.counts.pendingHrCorrections").value(1))
+            .andExpect(jsonPath("$.items.length()").value(1));
+
+        // Different workday filter returns 0 matching counts and 0 rows
+        mockMvc.perform(get("/api/v1/admin/attendance/exceptions")
+                .param("date", "2026-12-18")
+                .header("Authorization", "Bearer " + hrAToken))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.counts.total").value(0))
+            .andExpect(jsonPath("$.items.length()").value(0));
+
+        // Mini App F3 flow: linked employee opens history and submits an incorrect-punch correction with idempotency retry
+        linkRepo.save(TelegramAccountLink.builder()
+            .user(empA).telegramUserId(77112233L).telegramUsername("nora_f3")
+            .linkedAt(Instant.now().minusSeconds(60)).active(true).build());
+        String f3Init = signedInitData(77112233L, "nora_f3", Instant.now().getEpochSecond());
+        MvcResult f3Sess = mockMvc.perform(post("/api/v1/telegram/mini-app/session")
+                .header("X-Telegram-Init-Data", f3Init))
+            .andExpect(status().isOk()).andReturn();
+        String f3StatusToken = objectMapper.readTree(f3Sess.getResponse().getContentAsString()).get("statusToken").asText();
+
+        mockMvc.perform(get("/api/v1/telegram/mini-app/history")
+                .header("X-Telegram-Status-Token", f3StatusToken))
+            .andExpect(status().isOk());
+
+        String miniMissingPayload = "{\"workday\":\"2026-12-15\",\"start\":\"08:00\",\"endDate\":\"2026-12-15\",\"end\":\"17:00\",\"reason\":\"Mini App missing punch\",\"idempotencyKey\":\"tg-idem-1\"}";
+        MvcResult miniSub1 = mockMvc.perform(post("/api/v1/telegram/mini-app/corrections")
+                .header("X-Telegram-Status-Token", f3StatusToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(miniMissingPayload))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("SUBMITTED_TO_HR"))
+            .andReturn();
+        Long miniCorrId = objectMapper.readTree(miniSub1.getResponse().getContentAsString()).get("id").asLong();
+
+        // Retry after lost response resolves to the same single request
+        mockMvc.perform(post("/api/v1/telegram/mini-app/corrections")
+                .header("X-Telegram-Status-Token", f3StatusToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(miniMissingPayload))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(miniCorrId));
+
+        mockMvc.perform(get("/api/v1/telegram/mini-app/corrections")
+                .header("X-Telegram-Status-Token", f3StatusToken))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(2));
 
         mockMvc.perform(get("/api/v1/admin/attendance/exceptions")
                 .header("Authorization", "Bearer " + hrBToken))
@@ -562,9 +624,29 @@ class F1ToF5AttendanceDeliveryIntegrationTest {
         assertThat(retryRun.sent()).isEqualTo(1);
         assertThat(fakeSender.calls.get()).isEqualTo(2);
 
-        // 5. Suppression checks: unlinked, deactivated, preference disabled, checked out
+        // 5. Consent & suppression checks: unset (null), opted-out (false), unlinked, deactivated, checkout
         reminderRepo.deleteAll();
         fakeSender.reset(new SendResult(Outcome.SENT, 200, 9003L, "OK"));
+        empA.setTelegramRemindersEnabled(null);
+        userRepo.save(empA);
+        var unsetRun = reminderService.processDueReminders("worker-unset");
+        assertThat(unsetRun.suppressed()).isEqualTo(1);
+        assertThat(fakeSender.calls.get()).isZero();
+        assertThat(reminderRepo.findByAttendanceId(shift.getId()).orElseThrow().getLastOutcomeCode())
+            .isEqualTo("SUPPRESSED_PREFERENCE_UNSET");
+
+        reminderRepo.deleteAll();
+        empA.setTelegramRemindersEnabled(false);
+        userRepo.save(empA);
+        var optOutRun = reminderService.processDueReminders("worker-optout");
+        assertThat(optOutRun.suppressed()).isEqualTo(1);
+        assertThat(fakeSender.calls.get()).isZero();
+        assertThat(reminderRepo.findByAttendanceId(shift.getId()).orElseThrow().getLastOutcomeCode())
+            .isEqualTo("SUPPRESSED_PREFERENCE_DISABLED");
+
+        empA.setTelegramRemindersEnabled(true);
+        userRepo.save(empA);
+        reminderRepo.deleteAll();
         linkRepo.deleteAll();
         var unlinkedRun = reminderService.processDueReminders("worker-unlink");
         assertThat(unlinkedRun.suppressed()).isEqualTo(1);

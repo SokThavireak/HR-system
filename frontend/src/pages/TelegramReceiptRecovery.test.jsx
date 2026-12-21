@@ -60,6 +60,50 @@ test('linked employee views attendance receipt after midnight and checks status 
     expect(api.post).toHaveBeenCalledTimes(1); // Never re-sent punch or session
     expect(host.textContent).toContain('Checked out');
     expect(host.textContent).toContain('2026-12-19 06:00');
+
+    // Open History tab and Corrections tab inside Mini App, retry after lost response using same idempotencyKey
+    api.get.mockResolvedValueOnce({
+      data: [{
+        id: 55,
+        date: '2026-12-18',
+        clockInTime: '2026-12-18T22:00:00',
+        clockOutTime: '2026-12-19T06:00:00',
+        checkInWorksiteName: 'North Plant',
+        status: 'PRESENT',
+      }],
+    });
+    const historyTab = [...host.querySelectorAll('button')].find(b => b.textContent === 'History');
+    await act(async () => { historyTab.click(); });
+    expect(api.get).toHaveBeenLastCalledWith('/telegram/mini-app/history', {
+      headers: { 'X-Telegram-Status-Token': 'read-only-status-token' },
+    });
+    expect(host.textContent).toContain('My attendance history');
+
+    api.get.mockResolvedValueOnce({ data: [] });
+    const reportBtn = [...host.querySelectorAll('button')].find(b => b.textContent === 'Report issue');
+    await act(async () => { reportBtn.click(); });
+    expect(host.textContent).toContain('Correct shift (2026-12-18)');
+
+    host.querySelector('[name=start]').value = '22:00';
+    host.querySelector('[name=end]').value = '06:00';
+    host.querySelector('[name=endDate]').value = '2026-12-19';
+    host.querySelector('[name=reason]').value = 'Late checkout tap';
+
+    // Simulate lost response then retry -> exact same idempotencyKey reused
+    api.post.mockRejectedValueOnce({ message: 'Network Error' })
+      .mockResolvedValueOnce({ data: { id: 91, workday: '2026-12-18', status: 'SUBMITTED_TO_HR', stageLabel: 'Submitted to site HR', reason: 'Late checkout tap' } });
+    api.get.mockResolvedValueOnce({
+      data: [{ id: 91, workday: '2026-12-18', status: 'SUBMITTED_TO_HR', stageLabel: 'Submitted to site HR', reason: 'Late checkout tap' }],
+    });
+
+    const submitForm = () => host.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await act(async () => { submitForm(); });
+    const firstKey = api.post.mock.calls[1][1].idempotencyKey;
+    expect(firstKey).toBeTruthy();
+    await act(async () => { submitForm(); });
+    const retryKey = api.post.mock.calls[2][1].idempotencyKey;
+    expect(retryKey).toBe(firstKey);
+    expect(host.textContent).toContain('Submitted to site HR');
   } finally {
     await act(async () => { root.unmount(); });
     host.remove();

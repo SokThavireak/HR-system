@@ -61,7 +61,11 @@ public class AttendanceCorrectionController {
     @GetMapping("/employee/attendance/corrections")
     public List<AttendanceCorrectionResponse> myCorrections(@AuthenticationPrincipal UserDetails ud) {
         User employee = users.findByEmail(ud.getUsername()).orElseThrow();
-        return corrections.findByUserIdOrderByIdDesc(employee.getId())
+        return listEmployeeCorrections(employee.getId());
+    }
+
+    public List<AttendanceCorrectionResponse> listEmployeeCorrections(Long userId) {
+        return corrections.findByUserIdOrderByIdDesc(userId)
             .stream().map(AttendanceCorrectionResponse::from).toList();
     }
 
@@ -71,6 +75,11 @@ public class AttendanceCorrectionController {
             @AuthenticationPrincipal UserDetails ud,
             @RequestBody EmployeeRequest input) {
         User current = users.findByEmail(ud.getUsername()).orElseThrow();
+        return submitEmployeeCorrection(current, input);
+    }
+
+    @Transactional
+    public AttendanceCorrectionResponse submitEmployeeCorrection(User current, EmployeeRequest input) {
         User employee = users.findByIdForUpdate(current.getId()).orElseThrow();
         if (!Boolean.TRUE.equals(employee.getActive())
                 || !SiteAccess.onlyRole(employee, Role.RoleName.ROLE_EMPLOYEE)) {

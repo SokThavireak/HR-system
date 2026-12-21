@@ -188,9 +188,9 @@ public class TelegramService {
     public Map<String, Object> getLinkStatus(Long userId) {
         Map<String, Object> status = new LinkedHashMap<>();
         status.put("botUsername", telegramProperties.getBotUsername());
-        boolean remindersEnabled = userRepo.findById(userId)
-            .map(u -> Boolean.TRUE.equals(u.getTelegramRemindersEnabled()))
-            .orElse(true);
+        Boolean remindersEnabled = userRepo.findById(userId)
+            .map(User::getTelegramRemindersEnabled)
+            .orElse(null);
         status.put("remindersEnabled", remindersEnabled);
         linkRepo.findByUserIdAndActiveTrue(userId).ifPresentOrElse(link -> {
             status.put("linked", true);
@@ -240,7 +240,7 @@ public class TelegramService {
     }
 
     @Transactional(readOnly = true)
-    public com.hrms.dto.AttendanceReceiptResponse getMiniAppStatus(String statusToken) {
+    public User resolveMiniAppEmployee(String statusToken) {
         requireConfigured();
         if (!StringUtils.hasText(statusToken)) {
             throw new BadCredentialsException("Missing Telegram status session token");
@@ -255,7 +255,12 @@ public class TelegramService {
             .filter(l -> l.getId().equals(session.getLinkId()))
             .orElseThrow(() -> new AccessDeniedException("Telegram link is no longer active"));
         requireEmployee(link.getUser());
-        return receiptService.getReceipt(link.getUser());
+        return link.getUser();
+    }
+
+    @Transactional(readOnly = true)
+    public com.hrms.dto.AttendanceReceiptResponse getMiniAppStatus(String statusToken) {
+        return receiptService.getReceipt(resolveMiniAppEmployee(statusToken));
     }
 
     public record LoginResult(long telegramId, String firstName) {}

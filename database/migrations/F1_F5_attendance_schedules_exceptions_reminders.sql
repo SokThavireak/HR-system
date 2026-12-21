@@ -13,9 +13,9 @@ LOCK TABLE worksites, users, attendance, attendance_corrections IN SHARE ROW EXC
 ALTER TABLE worksites
     ADD COLUMN IF NOT EXISTS timezone VARCHAR(64) NOT NULL DEFAULT 'Asia/Phnom_Penh';
 
--- 2. Employee Telegram reminder preference (F5)
+-- 2. Employee Telegram reminder consent preference (F5: TRUE=opted-in, FALSE=opted-out, NULL=unset)
 ALTER TABLE users
-    ADD COLUMN IF NOT EXISTS telegram_reminders_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+    ADD COLUMN IF NOT EXISTS telegram_reminders_enabled BOOLEAN;
 
 -- 3. Dated work schedules supporting overnight shifts (F4)
 CREATE TABLE IF NOT EXISTS work_schedules (

@@ -47,9 +47,8 @@ public class User {
     @Builder.Default
     private Boolean active = true;
 
-    @Column(nullable = false)
-    @Builder.Default
-    private Boolean telegramRemindersEnabled = true;
+    // Explicit reminder consent: true = opted in, false = opted out, null = unset (suppressed)
+    private Boolean telegramRemindersEnabled;
 
     // ── Leave Balances ──
     @Builder.Default

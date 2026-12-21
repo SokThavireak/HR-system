@@ -80,7 +80,7 @@ public class AttendanceExceptionService {
     ) {}
 
     @Transactional(readOnly = true)
-    public ExceptionsView listForAdminSite() {
+    public ExceptionsView listForAdminSite(LocalDate dateFilter) {
         Worksite site = siteAccess.hrSite();
         User actor = siteAccess.actor();
         boolean readOnly = SiteAccess.onlyRole(actor, RoleName.ROLE_HR_VIEWER)
@@ -94,11 +94,11 @@ public class AttendanceExceptionService {
             .findBySiteIdAndStatusInOrderByIdDesc(site.getId(), ACTIONABLE_CORRECTION_STATUSES);
 
         return buildView(site.getId(), site.getName(), openScheduled, pendingCorrections,
-            now, isHrAdmin, isSuperAdmin, readOnly);
+            now, dateFilter, isHrAdmin, isSuperAdmin, readOnly);
     }
 
     @Transactional(readOnly = true)
-    public ExceptionsView listForSuperAdmin() {
+    public ExceptionsView listForSuperAdmin(LocalDate dateFilter) {
         User actor = siteAccess.actor();
         boolean readOnly = SiteAccess.onlyRole(actor, RoleName.ROLE_SUPER_ADMIN_VIEWER);
         boolean isSuperAdmin = SiteAccess.onlyRole(actor, RoleName.ROLE_SUPER_ADMIN);
@@ -115,7 +115,7 @@ public class AttendanceExceptionService {
         return buildView(
             viewerSite.map(Worksite::getId).orElse(null),
             viewerSite.map(Worksite::getName).orElse("All Worksites"),
-            openScheduled, pendingCorrections, now, false, isSuperAdmin, readOnly);
+            openScheduled, pendingCorrections, now, dateFilter, false, isSuperAdmin, readOnly);
     }
 
     @Transactional(readOnly = true)
@@ -167,6 +167,7 @@ public class AttendanceExceptionService {
                                      List<Attendance> openScheduled,
                                      List<AttendanceCorrection> pendingCorrections,
                                      Instant now,
+                                     LocalDate dateFilter,
                                      boolean isHrAdmin,
                                      boolean isSuperAdmin,
                                      boolean readOnly) {
@@ -176,12 +177,17 @@ public class AttendanceExceptionService {
         int superCorrCount = 0;
 
         for (Attendance row : openScheduled) {
-            if (row.isOverdueAt(now)) {
+            if (row.isOverdueAt(now) && (dateFilter == null || dateFilter.equals(row.getDate()))) {
                 items.add(mapOverdueShift(row, isHrAdmin, isSuperAdmin, readOnly));
                 overdueCount++;
             }
         }
         for (AttendanceCorrection c : pendingCorrections) {
+            LocalDate corrWorkday = c.getWorkday() != null ? c.getWorkday()
+                : (c.getAfterIn() != null ? c.getAfterIn().toLocalDate() : null);
+            if (dateFilter != null && !dateFilter.equals(corrWorkday)) {
+                continue;
+            }
             ExceptionItem item = mapCorrection(c, isHrAdmin, isSuperAdmin, readOnly);
             items.add(item);
             if ("SUBMITTED_TO_HR".equals(c.getStatus())) {

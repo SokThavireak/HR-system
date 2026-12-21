@@ -10,6 +10,7 @@ const badgeStyles = {
 export default function WorksiteExceptionsPanel({ superAdmin = false, onOpenAction }) {
   const endpoint = superAdmin ? '/super-admin/exceptions' : '/admin/attendance/exceptions';
   const [view, setView] = useState(null);
+  const [dateFilter, setDateFilter] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -17,14 +18,14 @@ export default function WorksiteExceptionsPanel({ superAdmin = false, onOpenActi
     setLoading(true);
     setError('');
     try {
-      const { data } = await api.get(endpoint);
+      const { data } = await api.get(endpoint, { params: dateFilter ? { date: dateFilter } : {} });
       setView(data);
     } catch (err) {
       setError(err.message || 'Unable to load worksite exceptions');
     } finally {
       setLoading(false);
     }
-  }, [endpoint]);
+  }, [endpoint, dateFilter]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -38,12 +39,23 @@ export default function WorksiteExceptionsPanel({ superAdmin = false, onOpenActi
           <h3 className="text-lg font-bold">Daily worksite exceptions</h3>
           <p className="text-xs text-[#735c49]">
             Scope: {view?.scopedWorksiteName || (superAdmin ? 'All Worksites' : 'Assigned Worksite')}
+            {dateFilter ? ` · Workday ${dateFilter}` : ' · All open dates'}
           </p>
         </div>
-        <button type="button" onClick={load} disabled={loading}
-          className="text-sm font-semibold text-[#9a0002] disabled:opacity-50">
-          {loading ? 'Refreshing…' : 'Refresh'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <input type="date" aria-label="Filter exceptions by workday" value={dateFilter}
+            onChange={(e) => setDateFilter(e.target.value)}
+            className="rounded-lg border border-[#d8c6b7] bg-white px-2.5 py-1 text-xs" />
+          {dateFilter && (
+            <button type="button" onClick={() => setDateFilter('')} className="text-xs text-[#63483a] underline">
+              All dates
+            </button>
+          )}
+          <button type="button" onClick={load} disabled={loading}
+            className="text-sm font-semibold text-[#9a0002] disabled:opacity-50">
+            {loading ? 'Refreshing…' : 'Refresh'}
+          </button>
+        </div>
       </div>
 
       <div className="my-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
