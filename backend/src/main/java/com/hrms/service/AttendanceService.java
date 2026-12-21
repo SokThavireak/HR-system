@@ -111,6 +111,7 @@ public class AttendanceService {
             .scheduleId(matchedSchedule != null ? matchedSchedule.getId() : null)
             .scheduledStartAt(matchedSchedule != null ? matchedSchedule.getScheduledStartAt() : null)
             .scheduledEndAt(matchedSchedule != null ? matchedSchedule.getScheduledEndAt() : null)
+            .cutoffInclusive(matchedSchedule != null && Boolean.TRUE.equals(matchedSchedule.getCutoffInclusive()))
             .graceMinutes(matchedSchedule != null ? matchedSchedule.getGraceMinutes() : null)
             .build();
 

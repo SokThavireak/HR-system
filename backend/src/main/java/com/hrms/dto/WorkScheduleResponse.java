@@ -27,6 +27,7 @@ public class WorkScheduleResponse {
     private Instant scheduledStartAt;
     private Instant scheduledEndAt;
     private Integer graceMinutes;
+    private Boolean cutoffInclusive;
     private Boolean overnight;
     private Boolean active;
     private Long createdBy;
@@ -50,6 +51,7 @@ public class WorkScheduleResponse {
             .scheduledStartAt(s.getScheduledStartAt())
             .scheduledEndAt(s.getScheduledEndAt())
             .graceMinutes(s.getGraceMinutes())
+            .cutoffInclusive(Boolean.TRUE.equals(s.getCutoffInclusive()))
             .overnight(s.isOvernight())
             .active(s.getActive())
             .createdBy(s.getCreatedBy())

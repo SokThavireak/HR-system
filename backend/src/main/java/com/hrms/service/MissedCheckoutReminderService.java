@@ -38,7 +38,7 @@ import java.util.*;
  * Durable, concurrency-safe missed-checkout Telegram reminder processor (F5).
  *
  * Guarantees:
- * - Only scheduled open shifts strictly past scheduledEndAt + graceMinutes are eligible.
+ * - Scheduled open shifts use the grace deadline rule saved at check-in.
  * - Unscheduled rows and historical rows without schedules never trigger reminders.
  * - Uses unique per-shift claim (attendance_id) in REQUIRES_NEW transactions so concurrent
  *   workers, repeated scheduler runs, and restarts do not send duplicates.

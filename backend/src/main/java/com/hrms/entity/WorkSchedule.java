@@ -52,6 +52,7 @@ public class WorkSchedule {
     @Column(nullable = false)
     @Builder.Default
     private Integer graceMinutes = 30;
+    private Boolean cutoffInclusive;
 
     @Column(nullable = false)
     @Builder.Default

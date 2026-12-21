@@ -61,6 +61,8 @@ public class SecurityConfig {
                     "/api/v1/telegram/mini-app/history", "/api/v1/telegram/mini-app/corrections").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/super-admin/**")
                     .hasAnyRole("SUPER_ADMIN", "SUPER_ADMIN_VIEWER")
+                .requestMatchers("/api/v1/admin/overtime", "/api/v1/admin/overtime/**")
+                    .hasAnyRole("HR_ADMIN", "SUPER_ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/v1/admin/**", "/api/v1/activity/**")
                     .hasAnyRole("HR_ADMIN", "SUPER_ADMIN", "HR_VIEWER", "SUPER_ADMIN_VIEWER")
                 .requestMatchers("/api/v1/super-admin/**").hasRole("SUPER_ADMIN")

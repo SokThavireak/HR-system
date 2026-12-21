@@ -36,6 +36,7 @@ export default function WorkSchedulePanel({ readOnly = false }) {
         endDate: raw.endDate,
         endTime: raw.endTime,
         graceMinutes: Number(raw.graceMinutes || 30),
+        cutoffInclusive: raw.boundary === "inclusive",
       });
       form.reset();
       setMessage('Shift schedule saved in worksite local time.');
@@ -65,7 +66,7 @@ export default function WorkSchedulePanel({ readOnly = false }) {
     <section className="mb-6 rounded-2xl bg-[#fffbf7] p-5 text-[#3d2b1f] shadow-sm">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h3 className="text-lg font-bold">Shift schedules (supports overnight)</h3>
+          <h3 className="text-lg font-bold">Check-in and checkout times</h3>
           <p className="text-xs text-[#735c49]">Enter explicit start and end dates in the worksite time zone.</p>
         </div>
         <button type="button" onClick={load} className="text-sm font-semibold text-[#9a0002]">Refresh</button>
@@ -75,11 +76,18 @@ export default function WorkSchedulePanel({ readOnly = false }) {
         <form onSubmit={handleCreate} className="my-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
           <label className={field}>Employee ID<input required name="employeeId" className={input} placeholder="000001" /></label>
           <label className={field}>Start date<input required type="date" name="startDate" className={input} /></label>
-          <label className={field}>Start time<input required type="time" name="startTime" className={input} /></label>
+          <label className={field}>Check-in time<input required type="time" name="startTime" className={input} /></label>
           <label className={field}>End date<input required type="date" name="endDate" className={input} /></label>
-          <label className={field}>End time<input required type="time" name="endTime" className={input} /></label>
+          <label className={field}>Checkout time<input required type="time" name="endTime" className={input} /></label>
           <label className={field}>Grace (min)<input type="number" min="0" max="240" defaultValue="30" name="graceMinutes" className={input} /></label>
-          <div className="sm:col-span-2 lg:col-span-6">
+          <label className={field + ' sm:col-span-2 lg:col-span-3'}>When does checkout become overdue?
+            <select name="boundary" required defaultValue="" className={input}>
+              <option value="" disabled>Choose the grace deadline rule</option>
+              <option value="inclusive">At the deadline (06:30:00 for 06:00 + 30 min)</option>
+              <option value="strict">Only after the deadline (later than 06:30:00)</option>
+            </select>
+          </label>
+          <div className="sm:col-span-2 lg:col-span-3 self-end">
             <button disabled={busy} className={button} type="submit">{busy ? 'Saving…' : 'Assign shift schedule'}</button>
           </div>
         </form>
@@ -96,7 +104,7 @@ export default function WorkSchedulePanel({ readOnly = false }) {
               <div>
                 <strong>{s.employeeName} ({s.employeeId})</strong> · {s.startDate} {String(s.startTime).slice(0, 5)} &rarr; {s.endDate} {String(s.endTime).slice(0, 5)}
                 {s.overnight && <span className="ml-2 rounded-full bg-[#e0f2fe] px-2 py-0.5 text-xs font-semibold text-[#0369a1]">Overnight</span>}
-                <p className="text-xs text-[#735c49]">{s.worksiteName} ({s.timezone}) · Grace {s.graceMinutes} min</p>
+                <p className="text-xs text-[#735c49]">{s.worksiteName} ({s.timezone}) · Grace {s.graceMinutes} min · Overdue {s.cutoffInclusive ? "at" : "after"} the deadline</p>
               </div>
               {!readOnly && (
                 <button type="button" disabled={busy} onClick={() => handleDelete(s.id)}

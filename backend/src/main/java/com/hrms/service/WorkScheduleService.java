@@ -40,7 +40,8 @@ public class WorkScheduleService {
         LocalTime startTime,
         LocalDate endDate,
         LocalTime endTime,
-        Integer graceMinutes
+        Integer graceMinutes,
+        Boolean cutoffInclusive
     ) {}
 
     @Transactional
@@ -78,6 +79,7 @@ public class WorkScheduleService {
             .scheduledStartAt(window.startAt())
             .scheduledEndAt(window.endAt())
             .graceMinutes(window.graceMinutes())
+            .cutoffInclusive(Boolean.TRUE.equals(input.cutoffInclusive()))
             .active(true)
             .createdBy(actor.getId())
             .build();
@@ -119,6 +121,10 @@ public class WorkScheduleService {
             if (row.getClockInAt() != null && !window.endAt().isAfter(row.getClockInAt())) {
                 throw new IllegalArgumentException("Updated shift end must be after the recorded check-in time.");
             }
+            if (input.cutoffInclusive() != null
+                    && input.cutoffInclusive() != Boolean.TRUE.equals(existing.getCutoffInclusive())) {
+                throw new IllegalStateException("Cannot change the deadline rule after check-in");
+            }
             row.setScheduledEndAt(window.endAt());
             row.setGraceMinutes(window.graceMinutes());
             attendanceRepo.save(row);
@@ -137,6 +143,7 @@ public class WorkScheduleService {
         existing.setTimezone(window.zone().getId());
         existing.setScheduledStartAt(window.startAt());
         existing.setScheduledEndAt(window.endAt());
+        if (input.cutoffInclusive() != null) existing.setCutoffInclusive(input.cutoffInclusive());
         existing.setGraceMinutes(window.graceMinutes());
         return scheduleRepo.save(existing);
     }

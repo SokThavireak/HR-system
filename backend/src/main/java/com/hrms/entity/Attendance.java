@@ -71,6 +71,7 @@ public class Attendance {
     private Instant scheduledStartAt;
     private Instant scheduledEndAt;
     private Integer graceMinutes;
+    private Boolean cutoffInclusive;
 
     @Column(length = 64)
     private String worksiteTimezone;
@@ -94,7 +95,8 @@ public class Attendance {
             return false;
         }
         Instant cutoff = overdueCutoffAt();
-        return cutoff != null && now.isAfter(cutoff);
+        return cutoff != null && (now.isAfter(cutoff)
+            || (Boolean.TRUE.equals(cutoffInclusive) && now.equals(cutoff)));
     }
 
     public enum AttendanceStatus {
