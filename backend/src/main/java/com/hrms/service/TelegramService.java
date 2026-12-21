@@ -159,6 +159,7 @@ public class TelegramService {
 
         // Never inherit reminder consent from a prior link or pre-link state
         user.setTelegramRemindersEnabled(null);
+        user.setTelegramRemindersConsentAt(null);
         userRepo.save(user);
 
         TelegramAccountLink link = linkRepo.findByUserId(user.getId()).orElseGet(() ->
@@ -183,6 +184,7 @@ public class TelegramService {
     public void unlinkTelegram(Long userId) {
         User user = userRepo.findByIdForUpdate(userId).orElseThrow();
         user.setTelegramRemindersEnabled(null);
+        user.setTelegramRemindersConsentAt(null);
         userRepo.save(user);
         tokenRepo.findByUserIdAndUsedAtIsNull(userId).forEach(token -> token.setUsedAt(Instant.now()));
         linkRepo.findByUserId(userId).ifPresent(link -> {
@@ -199,6 +201,7 @@ public class TelegramService {
             throw new IllegalStateException("Link your Telegram account before enabling missed-checkout reminders");
         }
         user.setTelegramRemindersEnabled(enabled);
+        user.setTelegramRemindersConsentAt(enabled ? Instant.now() : null);
         userRepo.save(user);
         return enabled;
     }
@@ -207,7 +210,13 @@ public class TelegramService {
         Map<String, Object> status = new LinkedHashMap<>();
         status.put("botUsername", telegramProperties.getBotUsername());
         Boolean remindersEnabled = userRepo.findById(userId)
-            .map(User::getTelegramRemindersEnabled)
+            .map(u -> {
+                if (Boolean.FALSE.equals(u.getTelegramRemindersEnabled())) return Boolean.FALSE;
+                if (Boolean.TRUE.equals(u.getTelegramRemindersEnabled()) && u.getTelegramRemindersConsentAt() != null) {
+                    return Boolean.TRUE;
+                }
+                return null;
+            })
             .orElse(null);
         status.put("remindersEnabled", remindersEnabled);
         linkRepo.findByUserIdAndActiveTrue(userId).ifPresentOrElse(link -> {
@@ -326,6 +335,7 @@ public class TelegramService {
         Instant now = Instant.now();
         // Never inherit reminder consent from a prior link or pre-link state
         user.setTelegramRemindersEnabled(null);
+        user.setTelegramRemindersConsentAt(null);
         userRepo.save(user);
         tokenRepo.findByUserIdAndUsedAtIsNull(user.getId()).forEach(token -> token.setUsedAt(now));
         var link = linkRepo.save(TelegramAccountLink.builder().user(user).telegramUserId(sender)

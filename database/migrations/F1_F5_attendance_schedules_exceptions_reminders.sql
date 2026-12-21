@@ -13,13 +13,19 @@ LOCK TABLE worksites, users, attendance, attendance_corrections IN SHARE ROW EXC
 ALTER TABLE worksites
     ADD COLUMN IF NOT EXISTS timezone VARCHAR(64) NOT NULL DEFAULT 'Asia/Phnom_Penh';
 
--- 2. Employee Telegram reminder consent preference (F5: TRUE=opted-in, FALSE=opted-out, NULL=unset)
--- Drop any inherited default/not-null from earlier drafts so new users never inherit consent.
+-- 2. Employee Telegram reminder consent preference (F5: TRUE + consent_at = opted-in, FALSE = opted-out, NULL = unset)
+-- Drop any inherited default/not-null from earlier drafts and clear legacy inherited TRUE values
+-- that lack an explicit consent timestamp, while preserving explicit FALSE opt-outs and post-upgrade opt-ins.
 ALTER TABLE users
-    ADD COLUMN IF NOT EXISTS telegram_reminders_enabled BOOLEAN;
+    ADD COLUMN IF NOT EXISTS telegram_reminders_enabled BOOLEAN,
+    ADD COLUMN IF NOT EXISTS telegram_reminders_consent_at TIMESTAMPTZ;
 ALTER TABLE users
     ALTER COLUMN telegram_reminders_enabled DROP DEFAULT,
     ALTER COLUMN telegram_reminders_enabled DROP NOT NULL;
+UPDATE users
+SET telegram_reminders_enabled = NULL
+WHERE telegram_reminders_enabled = TRUE
+  AND telegram_reminders_consent_at IS NULL;
 
 -- 3. Dated work schedules supporting overnight shifts (F4)
 CREATE TABLE IF NOT EXISTS work_schedules (

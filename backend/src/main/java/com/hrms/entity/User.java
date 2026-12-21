@@ -47,8 +47,9 @@ public class User {
     @Builder.Default
     private Boolean active = true;
 
-    // Explicit reminder consent: true = opted in, false = opted out, null = unset (suppressed)
+    // Explicit reminder consent: true + consentAt = opted in, false = opted out, null = unset (suppressed)
     private Boolean telegramRemindersEnabled;
+    private java.time.Instant telegramRemindersConsentAt;
 
     // ── Leave Balances ──
     @Builder.Default

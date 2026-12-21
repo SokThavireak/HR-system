@@ -163,7 +163,7 @@ class F1ToF5AttendanceDeliveryIntegrationTest {
             .email(email).employeeId(empId)
             .password(passwordEncoder.encode("EphemeralTestPass!2026"))
             .firstName(first).lastName(last)
-            .active(true).telegramRemindersEnabled(true)
+            .active(true).telegramRemindersEnabled(true).telegramRemindersConsentAt(Instant.now())
             .worksite(site).roles(new HashSet<>(Set.of(role))).build());
     }
 
@@ -645,6 +645,7 @@ class F1ToF5AttendanceDeliveryIntegrationTest {
             .isEqualTo("SUPPRESSED_PREFERENCE_DISABLED");
 
         empA.setTelegramRemindersEnabled(true);
+        empA.setTelegramRemindersConsentAt(Instant.now());
         userRepo.save(empA);
         reminderRepo.deleteAll();
         linkRepo.deleteAll();
@@ -689,8 +690,26 @@ class F1ToF5AttendanceDeliveryIntegrationTest {
         Attendance shift = attendanceService.clockIn(empA.getId(), fixAt(siteA, clock.instant(), "inherit-in-1"), "WEB");
         clock.set(Instant.parse("2026-12-18T23:31:00Z"));
 
-        // 1. Unlinked employee cannot pre-opt-in before linking Telegram (409)
+        // 1. Pre-upgrade inherited TRUE (consentAt == null) MUST NOT authorize delivery
+        empA.setTelegramRemindersEnabled(true);
+        empA.setTelegramRemindersConsentAt(null);
+        userRepo.save(empA);
+        linkRepo.save(TelegramAccountLink.builder()
+            .user(empA).telegramUserId(660000L).telegramUsername("legacy_phone")
+            .linkedAt(Instant.now().minusSeconds(60)).active(true).build());
+        fakeSender.reset(new SendResult(Outcome.SENT, 200, 9099L, "OK"));
+        var inheritedRun = reminderService.processDueReminders("worker-inherited-true");
+        assertThat(inheritedRun.suppressed()).isEqualTo(1);
+        assertThat(inheritedRun.sent()).isZero();
+        assertThat(fakeSender.calls.get()).isZero();
+        assertThat(reminderRepo.findByAttendanceId(shift.getId()).orElseThrow().getLastOutcomeCode())
+            .isEqualTo("SUPPRESSED_PREFERENCE_UNSET");
+        linkRepo.deleteAll();
+        reminderRepo.deleteAll();
+
+        // 2. Unlinked employee cannot pre-opt-in before linking Telegram (409)
         empA.setTelegramRemindersEnabled(null);
+        empA.setTelegramRemindersConsentAt(null);
         userRepo.save(empA);
         mockMvc.perform(put("/api/v1/employee/telegram/preferences")
                 .header("Authorization", "Bearer " + empAToken)
