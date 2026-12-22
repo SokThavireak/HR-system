@@ -131,7 +131,7 @@ class AttendanceReleaseBlockersIntegrationTest {
                 .header("Authorization", hrToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                    {"status":"APPROVED","note":"Verified 2h closing work"}
+                    {"status":"APPROVED","note":"Verified 2h closing work","version":0}
                     """))
             .andExpect(status().isOk());
 
@@ -158,7 +158,7 @@ class AttendanceReleaseBlockersIntegrationTest {
                 .header("Authorization", hrToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                    {"status":"REJECTED","note":"Not pre-authorized"}
+                    {"status":"REJECTED","note":"Not pre-authorized","version":0}
                     """))
             .andExpect(status().isOk());
 
@@ -263,12 +263,19 @@ class AttendanceReleaseBlockersIntegrationTest {
                     """))
             .andExpect(status().isConflict());
 
+        mvc.perform(post("/api/v1/admin/overtime/" + rev1Id + "/decision")
+                .header("Authorization", hrToken).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"status":"APPROVED","note":"Missing version"}
+                    """))
+            .andExpect(status().isConflict());
+
         // HR rejects rev1 with visible note
         mvc.perform(post("/api/v1/admin/overtime/" + rev1Id + "/decision")
                 .header("Authorization", hrToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                    {"status":"REJECTED","note":"Please attach ticket reference"}
+                    {"status":"REJECTED","note":"Please attach ticket reference","version":1}
                     """))
             .andExpect(status().isOk());
 
@@ -307,7 +314,7 @@ class AttendanceReleaseBlockersIntegrationTest {
                 .header("Authorization", hrToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                    {"status":"APPROVED","note":"Ticket #402 verified"}
+                    {"status":"APPROVED","note":"Ticket #402 verified","version":0}
                     """))
             .andExpect(status().isOk());
 
@@ -544,6 +551,11 @@ class AttendanceReleaseBlockersIntegrationTest {
         User hrOther = createUser("910043", Role.RoleName.ROLE_HR_ADMIN, siteB, null);
         User superAdmin = createUser("910044", Role.RoleName.ROLE_SUPER_ADMIN, null, null);
 
+        attendanceRepo.save(Attendance.builder().user(emp).date(LocalDate.of(2026, 12, 18))
+            .clockInTime(LocalDateTime.of(2026, 12, 18, 8, 0))
+            .clockOutTime(LocalDateTime.of(2026, 12, 18, 17, 0))
+            .hoursWorked(9.0).checkInWorksiteId(siteA.getId()).build());
+
         // Allowed: employee submits own OT
         String created = mvc.perform(post("/api/v1/employee/overtime")
                 .header("Authorization", bearer(emp, Role.RoleName.ROLE_EMPLOYEE))
@@ -573,7 +585,7 @@ class AttendanceReleaseBlockersIntegrationTest {
                 .header("Authorization", bearer(hrOther, Role.RoleName.ROLE_HR_ADMIN))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                    {"status":"APPROVED","note":"Cross-site attempt"}
+                    {"status":"APPROVED","note":"Cross-site attempt","version":0}
                     """))
             .andExpect(status().isForbidden());
 
@@ -589,7 +601,7 @@ class AttendanceReleaseBlockersIntegrationTest {
                 .header("X-Worksite-Id", siteA.getId())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                    {"status":"APPROVED","note":"Approved by Super Admin for Site A"}
+                    {"status":"APPROVED","note":"Approved by Super Admin for Site A","version":0}
                     """))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("APPROVED"));
@@ -645,6 +657,19 @@ class AttendanceReleaseBlockersIntegrationTest {
                 .status(Attendance.AttendanceStatus.PRESENT)
                 .build());
         }
+        LocalDate shortDay = workday.minusDays(1);
+        attendanceRepo.save(Attendance.builder().user(empApproved).date(shortDay)
+            .clockInTime(shortDay.atTime(8, 0)).clockOutTime(shortDay.atTime(12, 0))
+            .hoursWorked(4.0).checkInWorksiteId(north.getId()).build());
+        mvc.perform(post("/api/v1/employee/overtime")
+                .header("Authorization", bearer(empApproved, Role.RoleName.ROLE_EMPLOYEE))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"workday":"2026-12-17","minutes":90,"reason":"Unsupported minutes"}
+                    """))
+            .andExpect(status().isConflict());
+        attendanceRepo.delete(attendanceRepo.findByUserIdAndDate(empApproved.getId(), shortDay).orElseThrow());
+
         // Missing checkout record for empIncomplete
         attendanceRepo.save(Attendance.builder()
             .user(empIncomplete)
@@ -671,7 +696,7 @@ class AttendanceReleaseBlockersIntegrationTest {
                 .header("Authorization", hrToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                    {"status":"APPROVED","note":"Verified 90m closing"}
+                    {"status":"APPROVED","note":"Verified 90m closing","version":0}
                     """))
             .andExpect(status().isOk());
 
@@ -694,7 +719,7 @@ class AttendanceReleaseBlockersIntegrationTest {
                 .header("Authorization", hrToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                    {"status":"REJECTED","note":"Not pre-approved"}
+                    {"status":"REJECTED","note":"Not pre-approved","version":0}
                     """))
             .andExpect(status().isOk());
 
@@ -708,21 +733,13 @@ class AttendanceReleaseBlockersIntegrationTest {
             .andExpect(status().isOk());
 
         // Even an approved OT request on a day with a missing checkout MUST NOT authorize pay
-        long incompleteOtId = json.readTree(mvc.perform(post("/api/v1/employee/overtime")
+        mvc.perform(post("/api/v1/employee/overtime")
                 .header("Authorization", bearer(empIncomplete, Role.RoleName.ROLE_EMPLOYEE))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {"workday":"2026-12-18","minutes":90,"reason":"Forgot checkout"}
                     """))
-            .andExpect(status().isOk())
-            .andReturn().getResponse().getContentAsString()).get("id").asLong();
-        mvc.perform(post("/api/v1/admin/overtime/" + incompleteOtId + "/decision")
-                .header("Authorization", hrToken)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""
-                    {"status":"APPROVED","note":"Approved before checkout check"}
-                    """))
-            .andExpect(status().isOk());
+            .andExpect(status().isConflict());
 
         // Generate via REST API and verify every component so no compensating error can hide the defect
         String approvedPayrollJson = mvc.perform(post("/api/v1/admin/payroll/calculate")

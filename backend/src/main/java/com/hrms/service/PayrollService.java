@@ -87,6 +87,8 @@ public class PayrollService {
             for (var req : requests) {
                 if (req.getStatus() != com.hrms.entity.OvertimeRequest.Status.APPROVED
                         || !req.getWorkday().equals(row.getDate())) continue;
+                if (req.getAttendanceId() == null)
+                    ManualOvertime.requireWorked(row, site, req.getMinutes(), req.getPeriodsJson());
                 long minutes = Math.max(0, req.getMinutes() - unpaidOt);
                 otMinutes += minutes;
                 BigDecimal rate = req.getMultiplier() == null ? new BigDecimal("1.50") : req.getMultiplier();
