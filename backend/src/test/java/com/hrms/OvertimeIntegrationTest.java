@@ -93,6 +93,7 @@ class OvertimeIntegrationTest {
             .user(empUser).date(LocalDate.of(2026, 12, 18))
             .clockInTime(LocalDateTime.of(2026, 12, 18, 22, 0))
             .clockOutTime(LocalDateTime.of(2026, 12, 19, 6, 0))
+            .scheduledEndAt(LocalDateTime.of(2026, 12, 19, 4, 30).atZone(a.resolvedZoneId()).toInstant())
             .hoursWorked(8.0).overtimeHours(0.0).status(Attendance.AttendanceStatus.PRESENT).build());
         Payroll payBefore = payrollRepo.save(Payroll.builder()
             .user(empUser)
@@ -121,7 +122,7 @@ class OvertimeIntegrationTest {
         String queue = "/api/v1/admin/overtime";
         String url = queue + "/" + json.readTree(body).get("id").asLong() + "/decision";
         String decision = """
-            {"status":"APPROVED","note":"Inventory confirmed"}
+            {"status":"APPROVED","note":"Inventory confirmed","version":0}
             """;
         mvc.perform(get(queue).header("Authorization", viewer)).andExpect(status().isForbidden());
         mvc.perform(get(queue).header("Authorization", other)).andExpect(jsonPath("$").isEmpty());

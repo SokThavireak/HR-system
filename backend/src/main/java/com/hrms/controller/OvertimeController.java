@@ -32,6 +32,7 @@ public class OvertimeController {
     private final SiteAccess access;
     private final OvertimeRequestRepository requests;
     private final Clock clock;
+    private final com.hrms.repository.AttendanceRepository attendance;
     private final com.hrms.repository.UserRepository users;
     private final com.hrms.repository.PayrollRepository payroll;
 
@@ -78,6 +79,7 @@ public class OvertimeController {
             throw new IllegalStateException("An active overtime request already exists for this workday");
         }
         ResolvedPeriods resolved = resolveMinutesAndPeriods(input.minutes(), input.periods());
+        requireWorked(employee, input.workday(), resolved.totalMinutes(), resolved.periodsJson());
         OvertimeRequest previous = requests
             .findFirstByEmployeeIdAndWorkdayOrderByRevisionNumberDescIdDesc(employee.getId(), input.workday())
             .filter(r -> r.getStatus() == Status.REJECTED)
@@ -118,6 +120,7 @@ public class OvertimeController {
             throw new IllegalArgumentException("Provide updated overtime details");
         }
         ResolvedPeriods resolved = resolveMinutesAndPeriods(input.minutes(), input.periods());
+        requireWorked(employee, row.getWorkday(), resolved.totalMinutes(), resolved.periodsJson());
         row.setMinutes(resolved.totalMinutes());
         row.setPeriodsJson(resolved.periodsJson());
         row.setReason(requiredText(input.reason()));
@@ -152,15 +155,21 @@ public class OvertimeController {
         if (decision.status() != Status.APPROVED && decision.status() != Status.REJECTED) {
             throw new IllegalArgumentException("Choose approve or reject");
         }
-        if ((row.getAttendanceId() != null || decision.version() != null)
-                && !java.util.Objects.equals(row.getVersion(), decision.version()))
+        if (decision.version() == null || !decision.version().equals(row.getVersion()))
             throw new IllegalStateException("Overtime changed. Refresh before reviewing");
         if (row.getMinutes() <= 0) throw new IllegalStateException("No overtime remains");
+        if (decision.status() == Status.APPROVED && row.getAttendanceId() == null)
+            requireWorked(row.getEmployee(), row.getWorkday(), row.getMinutes(), row.getPeriodsJson());
         row.setDecisionNote(requiredText(decision.note()));
         row.setReviewedBy(actor.getId());
         row.setReviewedAt(clock.instant());
         row.setStatus(decision.status());
         return Entry.from(row);
+    }
+
+    private void requireWorked(User employee, LocalDate day, int minutes, String periods) {
+        var row = attendance.findByUserIdAndDate(employee.getId(), day).orElse(null);
+        com.hrms.service.ManualOvertime.requireWorked(row, employee.getWorksite().getId(), minutes, periods);
     }
 
     private record ResolvedPeriods(int totalMinutes, String periodsJson) {}
