@@ -222,6 +222,7 @@ const EmployeeDashboard = ({ user, onLogout, demo = false }) => {
     }
   };
 
+  const [clockStage, setClockStage] = useState("");
   const handleClock = async () => {
     if (clockBusy) return;
     if (clockErrorId.current !== null) {
@@ -230,8 +231,10 @@ const EmployeeDashboard = ({ user, onLogout, demo = false }) => {
     }
     setUncertainPunch(false);
     setClockBusy(true);
+    setClockStage(demo ? "Saving..." : "Getting GPS...");
     try {
       const locationPayload = demo ? null : await captureFreshLocation();
+      setClockStage("Saving...");
       if (!todayRecord?.clockInTime || todayRecord?.awaitingReturn) {
         const { data } = await employeeService.clockIn(locationPayload);
         setTodayRecord(data);
@@ -267,6 +270,7 @@ const EmployeeDashboard = ({ user, onLogout, demo = false }) => {
       clockErrorId.current = showToast(message, "error", 6000);
     } finally {
       setClockBusy(false);
+      setClockStage("");
     }
   };
 
@@ -518,16 +522,19 @@ const EmployeeDashboard = ({ user, onLogout, demo = false }) => {
 
                       <button
                         onClick={handleClock}
-                        disabled={isDoneToday}
-                        className="mx-auto flex h-28 w-28 flex-col items-center justify-center gap-1 rounded-full border-4 transition-all hover:scale-105 disabled:cursor-not-allowed disabled:hover:scale-100 cursor-pointer"
+                        disabled={isDoneToday || clockBusy}
+                        aria-busy={clockBusy}
+                        className="mx-auto flex h-28 w-28 flex-col items-center justify-center gap-1.5 rounded-full border-4 transition-all hover:scale-105 disabled:cursor-not-allowed disabled:hover:scale-100 cursor-pointer"
                         style={{
-                          borderColor: isClockedIn ? "#fca5a5" : isDoneToday ? "#86efac" : "rgba(255,255,255,0.4)",
-                          background: isDoneToday ? "rgba(34,197,94,0.2)" : isClockedIn ? "rgba(239,68,68,0.15)" : "rgba(255,255,255,0.1)"
+                          borderColor: clockBusy ? "#fde68a" : isClockedIn ? "#fca5a5" : isDoneToday ? "#86efac" : "rgba(255,255,255,0.4)",
+                          background: clockBusy ? "rgba(253,230,138,0.18)" : isDoneToday ? "rgba(34,197,94,0.2)" : isClockedIn ? "rgba(239,68,68,0.15)" : "rgba(255,255,255,0.1)"
                         }}
                       >
-                        {isDoneToday ? <Icon name="check" size={32} /> : <Icon name="clock" size={32} />}
+                        {clockBusy ? (
+                          <span className="h-7 w-7 animate-spin rounded-full border-4 border-white/30 border-t-white" />
+                        ) : isDoneToday ? <Icon name="check" size={32} /> : <Icon name="clock" size={32} />}
                         <span className="text-[10px] font-bold uppercase tracking-wider">
-                          {todayRecord?.awaitingReturn ? "Return from lunch" : isClockedIn ? "Clock Out" : isDoneToday ? "Done ✓" : "Clock In"}
+                          {clockBusy ? (clockStage || "Loading...") : todayRecord?.awaitingReturn ? "Return from lunch" : isClockedIn ? "Clock Out" : isDoneToday ? "Done ✓" : "Clock In"}
                         </span>
                       </button>
 
