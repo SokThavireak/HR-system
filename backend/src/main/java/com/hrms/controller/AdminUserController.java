@@ -29,9 +29,15 @@ public class AdminUserController {
     private final com.hrms.repository.ShiftTemplateRepository templates;
 
     private void assignTemplate(User user, CreateUserRequest req) {
+        if ((req.getLunchStart() == null) != (req.getLunchEnd() == null)) {
+            throw new IllegalArgumentException("Provide both 1st check-out and 2nd check-in times");
+        }
         if (req.getShiftTemplateId() == null) {
             if (user.getShiftTemplateId() != null && req.getWorkStartTime() != null)
                 throw new IllegalArgumentException("Choose the employee schedule before changing times");
+            user.setWorkEndTime(req.getWorkEndTime());
+            user.setLunchStart(req.getLunchStart());
+            user.setLunchEnd(req.getLunchEnd());
             return;
         }
         var template = templates.findByIdAndSiteId(req.getShiftTemplateId(), user.getWorksite().getId())
@@ -41,6 +47,8 @@ public class AdminUserController {
         template.validate(start, end);
         user.setWorkStartTime(start);
         user.setWorkEndTime(end);
+        user.setLunchStart(req.getLunchStart() != null ? req.getLunchStart() : template.getLunchStart());
+        user.setLunchEnd(req.getLunchEnd() != null ? req.getLunchEnd() : template.getLunchEnd());
         user.setShiftTemplateId(template.getId());
     }
     private final RoleRepository roleRepo;
@@ -199,6 +207,8 @@ public class AdminUserController {
         private java.time.LocalTime workStartTime;
         private Long shiftTemplateId;
         private java.time.LocalTime workEndTime;
+        private java.time.LocalTime lunchStart;
+        private java.time.LocalTime lunchEnd;
         private java.time.LocalDate hireDate;
         private String role;
         private Long worksiteId;

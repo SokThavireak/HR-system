@@ -10,7 +10,9 @@ CREATE TABLE IF NOT EXISTS shift_templates (
  created_by bigint NOT NULL REFERENCES users(id)
 );
 ALTER TABLE users ADD COLUMN IF NOT EXISTS shift_template_id bigint REFERENCES shift_templates(id),
- ADD COLUMN IF NOT EXISTS work_end_time time;
+ ADD COLUMN IF NOT EXISTS work_end_time time,
+ ADD COLUMN IF NOT EXISTS lunch_start time,
+ ADD COLUMN IF NOT EXISTS lunch_end time;
 ALTER TABLE attendance ADD COLUMN IF NOT EXISTS late_grace integer,
  ADD COLUMN IF NOT EXISTS lunch_due timestamptz, ADD COLUMN IF NOT EXISTS lunch_out timestamptz,
  ADD COLUMN IF NOT EXISTS return_at timestamptz, ADD COLUMN IF NOT EXISTS lunch_key varchar(255),

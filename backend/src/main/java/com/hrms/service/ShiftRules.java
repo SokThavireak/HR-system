@@ -45,8 +45,9 @@ public class ShiftRules {
             row.setDayOff(!t.working(date));
             row.setGraceMinutes(t.getCheckoutGrace());
             row.setCutoffInclusive(t.isCutoffInclusive());
-            if (t.getLunchEnd() != null && t.working(date))
-                row.setLunchDue(instant(date, t.getLunchEnd(), zone));
+            LocalTime lunchEnd = user.getLunchEnd() != null ? user.getLunchEnd() : t.getLunchEnd();
+            if (lunchEnd != null && t.working(date))
+                row.setLunchDue(instant(date, lunchEnd, zone));
         }
         if (row.getScheduledStartAt() == null) return;
         row.setLateGrace(t == null ? 15 : t.getLateGrace());

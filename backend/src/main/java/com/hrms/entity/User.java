@@ -43,6 +43,8 @@ public class User {
     private java.time.LocalTime workStartTime;
     private Long shiftTemplateId;
     private java.time.LocalTime workEndTime;
+    private java.time.LocalTime lunchStart;
+    private java.time.LocalTime lunchEnd;
     private LocalDate hireDate;
 
     @Column(nullable = false)

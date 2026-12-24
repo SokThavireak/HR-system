@@ -1091,14 +1091,14 @@ function UserManagementView({ showToast, isReadOnly }) {
     : positions;
 
   const resetForm = () => {
-    setForm({ employeeId: "", firstName: "", lastName: "", email: "", phone: "", department: "", position: "", baseSalary: "", workHoursPerDay: "", workingDaysPerMonth: "", workStartTime: "", hireDate: "", role: "ROLE_EMPLOYEE", password: "" });
+    setForm({ employeeId: "", firstName: "", lastName: "", email: "", phone: "", department: "", position: "", baseSalary: "", workHoursPerDay: "", workingDaysPerMonth: "", workStartTime: "", workEndTime: "", lunchStart: "", lunchEnd: "", shiftTemplateId: undefined, hireDate: "", role: "ROLE_EMPLOYEE", password: "" });
     setEditUserId(null);
   };
 
   const create = async (e) => {
     e.preventDefault();
     const cleaned = { ...form };
-    ["baseSalary", "workHoursPerDay", "workingDaysPerMonth", "workStartTime", "hireDate", "phone"].forEach((k) => {
+    ["baseSalary", "workHoursPerDay", "workingDaysPerMonth", "workStartTime", "workEndTime", "lunchStart", "lunchEnd", "hireDate", "phone"].forEach((k) => {
       if (cleaned[k] === "" || cleaned[k] === undefined) cleaned[k] = null;
     });
     try {
@@ -1125,7 +1125,9 @@ function UserManagementView({ showToast, isReadOnly }) {
       workHoursPerDay: u.workHoursPerDay || "",
       workingDaysPerMonth: u.workingDaysPerMonth || "",
       workStartTime: u.workStartTime?.slice(0, 5) || "",
-      workEndTime: u.workEndTime?.slice(0, 5) || null,
+      workEndTime: u.workEndTime?.slice(0, 5) || "",
+      lunchStart: u.lunchStart?.slice(0, 5) || "",
+      lunchEnd: u.lunchEnd?.slice(0, 5) || "",
       shiftTemplateId: u.shiftTemplateId,
       hireDate: u.hireDate || "",
       role: (u.roles || []).some((r) => (typeof r === "object" ? r.name : r) === "ROLE_HR_ADMIN")
@@ -1142,7 +1144,7 @@ function UserManagementView({ showToast, isReadOnly }) {
     e.preventDefault();
     // Clean empty strings to null so backend doesn't choke on parsing
     const cleaned = { ...form };
-    ["baseSalary", "workHoursPerDay", "workingDaysPerMonth", "workStartTime", "hireDate", "phone"].forEach((k) => {
+    ["baseSalary", "workHoursPerDay", "workingDaysPerMonth", "workStartTime", "workEndTime", "lunchStart", "lunchEnd", "hireDate", "phone"].forEach((k) => {
       if (cleaned[k] === "" || cleaned[k] === undefined) cleaned[k] = null;
     });
     try {
