@@ -158,27 +158,28 @@ public class ExcelDataService {
                 throw new IllegalArgumentException("Workbook contains no sheets.");
             }
             Sheet sheet = wb.getSheetAt(0);
+            Map<String, Integer> colMap = buildColumnMap(sheet.getRow(0), fmt);
             for (int r = 1; r <= sheet.getLastRowNum(); r++) {
                 Row row = sheet.getRow(r);
                 if (isRowEmpty(row, fmt)) continue;
                 int rowNum = r + 1;
                 try {
-                    String empId = cellStr(row, 0, fmt);
-                    String firstName = cellStr(row, 1, fmt);
-                    String lastName = cellStr(row, 2, fmt);
-                    String email = cellStr(row, 3, fmt).toLowerCase(Locale.ROOT);
-                    String phone = cellStr(row, 4, fmt);
-                    String department = cellStr(row, 5, fmt);
-                    String position = cellStr(row, 6, fmt);
-                    String baseSalaryStr = cellStr(row, 7, fmt);
-                    String workHoursStr = cellStr(row, 8, fmt);
-                    String workDaysStr = cellStr(row, 9, fmt);
-                    String checkInStr = cellStr(row, 10, fmt);
-                    String checkOutStr = cellStr(row, 11, fmt);
-                    String lunchStartStr = cellStr(row, 12, fmt);
-                    String lunchEndStr = cellStr(row, 13, fmt);
-                    String hireDateStr = cellStr(row, 14, fmt);
-                    String tempPassword = cellStr(row, 15, fmt);
+                    String empId = cellByCol(row, colMap, "employee_id", 0, fmt);
+                    String firstName = cellByCol(row, colMap, "first_name", 1, fmt);
+                    String lastName = cellByCol(row, colMap, "last_name", 2, fmt);
+                    String email = cellByCol(row, colMap, "email", 3, fmt).toLowerCase(Locale.ROOT);
+                    String phone = cellByCol(row, colMap, "phone", 4, fmt);
+                    String department = cellByCol(row, colMap, "department", 5, fmt);
+                    String position = cellByCol(row, colMap, "position", 6, fmt);
+                    String baseSalaryStr = cellByCol(row, colMap, "base_salary", 7, fmt);
+                    String workHoursStr = cellByCol(row, colMap, "work_hours", 8, fmt);
+                    String workDaysStr = cellByCol(row, colMap, "work_days", 9, fmt);
+                    String checkInStr = cellByCol(row, colMap, "check_in", 10, fmt);
+                    String checkOutStr = cellByCol(row, colMap, "check_out", 11, fmt);
+                    String lunchStartStr = cellByCol(row, colMap, "lunch_start", 12, fmt);
+                    String lunchEndStr = cellByCol(row, colMap, "lunch_end", 13, fmt);
+                    String hireDateStr = cellByCol(row, colMap, "hire_date", 14, fmt);
+                    String tempPassword = cellByCol(row, colMap, "temp_password", 15, fmt);
 
                     if (firstName.isBlank() || lastName.isBlank() || email.isBlank() || !email.contains("@")) {
                         errors.add("Row " + rowNum + ": First Name, Last Name, and valid Email are required.");
@@ -481,6 +482,40 @@ public class ExcelDataService {
             if (c != null && !fmt.formatCellValue(c).trim().isEmpty()) return false;
         }
         return true;
+    }
+
+    private Map<String, Integer> buildColumnMap(Row headerRow, DataFormatter fmt) {
+        Map<String, Integer> map = new HashMap<>();
+        if (headerRow == null) return map;
+        for (int i = 0; i < headerRow.getLastCellNum(); i++) {
+            String raw = cellStr(headerRow, i, fmt).toLowerCase(Locale.ROOT);
+            if (raw.isEmpty()) continue;
+            if (raw.startsWith("employee id")) map.put("employee_id", i);
+            else if (raw.startsWith("first name")) map.put("first_name", i);
+            else if (raw.startsWith("last name")) map.put("last_name", i);
+            else if (raw.equals("email")) map.put("email", i);
+            else if (raw.equals("phone")) map.put("phone", i);
+            else if (raw.equals("department")) map.put("department", i);
+            else if (raw.equals("position")) map.put("position", i);
+            else if (raw.startsWith("base salary")) map.put("base_salary", i);
+            else if (raw.startsWith("work hours")) map.put("work_hours", i);
+            else if (raw.startsWith("working days")) map.put("work_days", i);
+            else if (raw.equals("check-in") || raw.startsWith("check-in (")) map.put("check_in", i);
+            else if (raw.equals("check-out") || raw.startsWith("check-out (")) map.put("check_out", i);
+            else if (raw.startsWith("check-out 1")) map.put("lunch_start", i);
+            else if (raw.startsWith("check-in 2")) map.put("lunch_end", i);
+            else if (raw.startsWith("hire date")) map.put("hire_date", i);
+            else if (raw.contains("password")) map.put("temp_password", i);
+        }
+        return map.containsKey("email") ? map : Map.of();
+    }
+
+    private String cellByCol(Row row, Map<String, Integer> colMap, String key, int fallbackIdx, DataFormatter fmt) {
+        if (!colMap.isEmpty()) {
+            Integer idx = colMap.get(key);
+            return idx == null ? "" : cellStr(row, idx, fmt);
+        }
+        return cellStr(row, fallbackIdx, fmt);
     }
 
     private String cellStr(Row row, int idx, DataFormatter fmt) {

@@ -241,5 +241,20 @@ class ExcelExportImportIntegrationTest {
             .andExpect(jsonPath("$.created").value(1));
         assertThat(users.findByEmail("sa.imported@excel.example.test").orElseThrow().getWorksite().getId())
             .isEqualTo(siteB.getId());
+
+        // Round-trip: export employees.xlsx from Site A and import that exact exported file straight back!
+        byte[] exportedEmpBytes = mvc.perform(get("/api/v1/admin/excel/employees/export")
+                .header("Authorization", hrAToken))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsByteArray();
+        MockMultipartFile roundTripFile = new MockMultipartFile(
+            "file", "employees-roundtrip.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            exportedEmpBytes);
+        mvc.perform(multipart("/api/v1/admin/excel/employees/import")
+                .file(roundTripFile)
+                .header("Authorization", hrAToken))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.updated").value(2));
     }
 }
