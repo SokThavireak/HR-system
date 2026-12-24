@@ -1,15 +1,13 @@
 import axios from 'axios';
 
-/* Configure API Base URL:
-   Supports REACT_APP_API_URL or VITE_API_URL with automatic /api/v1 normalization */
-const rawUrl = process.env.REACT_APP_API_URL || process.env.VITE_API_URL || '';
-const cleanUrl = rawUrl.replace(/\/+$/, '');
-const API_BASE = cleanUrl ? (cleanUrl.endsWith('/api/v1') ? cleanUrl : `${cleanUrl}/api/v1`) : '/api/v1';
+/* Same-origin API base URL for all-in-one deployment (root vercel.json routes /api/* to backend;
+   local CRA dev server proxies /api/* to http://localhost:8081 via package.json). */
+const API_BASE = '/api/v1';
 
 const api = axios.create({
   baseURL: API_BASE,
   headers: { 'Content-Type': 'application/json' },
-  timeout: 60000, // 60 second timeout — accommodates Render cold start spin-up delays
+  timeout: 60000,
 });
 
 api.interceptors.request.use((config) => {
