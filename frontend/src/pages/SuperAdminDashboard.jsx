@@ -3,6 +3,7 @@ import WorksiteExceptionsPanel from "./WorksiteExceptionsPanel";
 import WorksiteMapPicker from "../components/WorksiteMapPicker";
 import React, { useEffect, useState, useCallback } from 'react';
 import { superAdminService } from '../services/superAdminService';
+import { excelService } from '../services/excelService';
 import api from '../services/api';
 import AdminDashboard from './AdminDashboard';
 
@@ -25,6 +26,27 @@ export default function SuperAdminDashboard({ user, onLogout }) {
   const [unassigned, setUnassigned] = useState([]);
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [exportSiteId, setExportSiteId] = useState('');
+  const [exportFrom, setExportFrom] = useState('');
+  const [exportTo, setExportTo] = useState('');
+  const [exportBusy, setExportBusy] = useState(false);
+
+  const runSuperExport = async (kind) => {
+    setErrorMsg('');
+    setStatusMsg('');
+    setExportBusy(true);
+    try {
+      const sid = exportSiteId ? Number(exportSiteId) : undefined;
+      if (kind === 'all') await excelService.exportSuperAdminAll(sid, exportFrom, exportTo);
+      else if (kind === 'attendance') await excelService.exportSuperAdminAttendance(sid, exportFrom, exportTo);
+      else await excelService.exportSuperAdminPayroll(sid, exportFrom, exportTo);
+      setStatusMsg('Excel export downloaded.');
+    } catch (err) {
+      setErrorMsg(err.message || 'Failed to export Excel data');
+    } finally {
+      setExportBusy(false);
+    }
+  };
   const [siteForm, setSiteForm] = useState({ name: '', latitude: '', longitude: '', geofenceRadiusMeters: '100' });
   const [hrForm, setHrForm] = useState({ firstName: '', lastName: '', email: '', password: '', worksiteId: '' });
   const [assignMap, setAssignMap] = useState({});
@@ -159,6 +181,49 @@ export default function SuperAdminDashboard({ user, onLogout }) {
               className="rounded-xl bg-[#9a0002] px-5 py-2.5 text-sm font-semibold text-white">Open HR dashboard</button>
           </>}
         </section>
+
+        {!isReadOnly && (
+          <section className="rounded-2xl bg-[#fffbf7] p-6 shadow-md">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-bold">Excel Data Export</h2>
+                <p className="text-sm text-[#705442]">Export attendance, payroll salary, or the full workbook (.xlsx) for all worksites or one site.</p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="flex flex-col gap-1 text-xs font-semibold">
+                Worksite scope
+                <select value={exportSiteId} onChange={e => setExportSiteId(e.target.value)}
+                  className="rounded-xl border border-[#d9cabc] bg-white px-3 py-2 text-sm font-normal">
+                  <option value="">All worksites</option>
+                  {worksites.map(site => <option key={site.id} value={site.id}>{site.name}</option>)}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-xs font-semibold">
+                From date
+                <input type="date" value={exportFrom} onChange={e => setExportFrom(e.target.value)}
+                  className="rounded-xl border border-[#d9cabc] bg-white px-3 py-2 text-sm font-normal" />
+              </label>
+              <label className="flex flex-col gap-1 text-xs font-semibold">
+                To date
+                <input type="date" value={exportTo} onChange={e => setExportTo(e.target.value)}
+                  className="rounded-xl border border-[#d9cabc] bg-white px-3 py-2 text-sm font-normal" />
+              </label>
+              <button type="button" disabled={exportBusy} onClick={() => runSuperExport('attendance')}
+                className="rounded-xl border border-[#d9cabc] bg-white px-4 py-2 text-sm font-semibold text-[#3d2b1f] hover:bg-[#f7efe7] cursor-pointer">
+                {exportBusy ? 'Exporting…' : 'Attendance (.xlsx)'}
+              </button>
+              <button type="button" disabled={exportBusy} onClick={() => runSuperExport('payroll')}
+                className="rounded-xl border border-[#d9cabc] bg-white px-4 py-2 text-sm font-semibold text-[#3d2b1f] hover:bg-[#f7efe7] cursor-pointer">
+                {exportBusy ? 'Exporting…' : 'Payroll & Salary (.xlsx)'}
+              </button>
+              <button type="button" disabled={exportBusy} onClick={() => runSuperExport('all')}
+                className="rounded-xl bg-[#9a0002] px-4 py-2 text-sm font-semibold text-white cursor-pointer">
+                {exportBusy ? 'Exporting…' : 'Export All Data (.xlsx)'}
+              </button>
+            </div>
+          </section>
+        )}
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <div className="rounded-2xl p-6 shadow-md" style={{ background: '#fffbf7' }}>
             <h2 className="mb-4 text-lg font-bold">{siteForm.id ? 'Edit Worksite' : 'Create Worksite'}</h2>

@@ -31,4 +31,14 @@ public interface PayrollRepository extends JpaRepository<Payroll, Long> {
 
     @Query("SELECT COALESCE(SUM(p.netSalary), 0) FROM Payroll p WHERE p.user.worksite.id = :site AND p.status = 'PAID'")
     java.math.BigDecimal sumPaidNet(@Param("site") Long site);
+
+    @Query("SELECT p FROM Payroll p JOIN FETCH p.user u LEFT JOIN FETCH u.worksite "
+        + "WHERE u.worksite.id = :site AND p.payPeriodEnd >= :from AND p.payPeriodStart <= :to "
+        + "ORDER BY p.payPeriodEnd DESC, p.id DESC")
+    List<Payroll> findForExportBySite(@Param("site") Long site, @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    @Query("SELECT p FROM Payroll p JOIN FETCH p.user u LEFT JOIN FETCH u.worksite "
+        + "WHERE p.payPeriodEnd >= :from AND p.payPeriodStart <= :to "
+        + "ORDER BY p.payPeriodEnd DESC, p.id DESC")
+    List<Payroll> findForExportAll(@Param("from") LocalDate from, @Param("to") LocalDate to);
 }

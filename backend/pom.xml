@@ -41,6 +41,9 @@
     <!-- Jackson Java 8 date/time — handles LocalDateTime serialization -->
     <dependency><groupId>com.fasterxml.jackson.datatype</groupId><artifactId>jackson-datatype-jsr310</artifactId></dependency>
 
+    <!-- Excel (.xlsx) Export & Import -->
+    <dependency><groupId>org.apache.poi</groupId><artifactId>poi-ooxml</artifactId><version>5.3.0</version></dependency>
+
     <!-- Lombok -->
     <dependency><groupId>org.projectlombok</groupId><artifactId>lombok</artifactId><optional>true</optional></dependency>
 

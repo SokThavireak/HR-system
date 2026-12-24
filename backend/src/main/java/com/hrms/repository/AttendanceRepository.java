@@ -85,4 +85,13 @@ public interface AttendanceRepository extends JpaRepository<Attendance, Long> {
     long countByStatus(@Param("site") Long site, @Param("from") LocalDate from, @Param("to") LocalDate to);
 
     Long countByUserIdAndStatusAndDateBetween(Long userId, Attendance.AttendanceStatus status, LocalDate from, LocalDate to);
+
+    @Query("SELECT a FROM Attendance a JOIN FETCH a.user u LEFT JOIN FETCH u.worksite "
+        + "WHERE coalesce(a.checkInWorksiteId, u.worksite.id) = :site "
+        + "AND a.date BETWEEN :from AND :to ORDER BY a.date DESC, a.id DESC")
+    List<Attendance> findForExportBySite(@Param("site") Long site, @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    @Query("SELECT a FROM Attendance a JOIN FETCH a.user u LEFT JOIN FETCH u.worksite "
+        + "WHERE a.date BETWEEN :from AND :to ORDER BY a.date DESC, a.id DESC")
+    List<Attendance> findForExportAll(@Param("from") LocalDate from, @Param("to") LocalDate to);
 }

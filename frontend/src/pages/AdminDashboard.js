@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { adminService } from "../services/adminService";
 import { activityService } from "../services/activityService";
+import { excelService } from "../services/excelService";
 
 import AttendancePage from "./AttendancePage";
 import { SchedulePicker } from "./ShiftTemplates";
@@ -1063,6 +1064,54 @@ function UserManagementView({ showToast, isReadOnly }) {
   const [viewUserDetail, setViewUserDetail] = useState(null);
   const [departments, setDepartments] = useState([]);
   const [positions, setPositions] = useState([]);
+  const [excelBusy, setExcelBusy] = useState(false);
+  const importFileRef = useRef(null);
+
+  const handleExportEmployees = async () => {
+    setExcelBusy(true);
+    try {
+      await excelService.exportSiteEmployees();
+      if (showToast) showToast("Employees Excel exported!");
+    } catch (err) {
+      if (showToast) showToast(err.message || "Failed to export employees", "error");
+    } finally {
+      setExcelBusy(false);
+    }
+  };
+
+  const handleDownloadTemplate = async () => {
+    setExcelBusy(true);
+    try {
+      await excelService.downloadEmployeeTemplate();
+      if (showToast) showToast("Import template downloaded!");
+    } catch (err) {
+      if (showToast) showToast(err.message || "Failed to download template", "error");
+    } finally {
+      setExcelBusy(false);
+    }
+  };
+
+  const handleImportEmployees = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setExcelBusy(true);
+    try {
+      const { data } = await excelService.importSiteEmployees(file);
+      const summary = `Import complete: ${data.created} created, ${data.updated} updated, ${data.skipped} skipped.`;
+      if (showToast) {
+        showToast(
+          data.errors?.length ? `${summary} ${data.errors[0]}` : summary,
+          data.errors?.length ? "warning" : "success"
+        );
+      }
+      load();
+    } catch (err) {
+      if (showToast) showToast(err.message || "Failed to import Excel file", "error");
+    } finally {
+      setExcelBusy(false);
+    }
+  };
 
   const load = () => {
     setLoading(true);
@@ -1224,9 +1273,31 @@ function UserManagementView({ showToast, isReadOnly }) {
   return (
     <div className="space-y-7">
       <StaggeredReveal variant="fadeUp" stagger={0} amount={0.1}>
-        <div>
-          <h2 className="text-2xl font-bold">User Management</h2>
-          <p className="text-sm text-muted-foreground">Manage employees, assign departments & positions.</p>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h2 className="text-2xl font-bold">User Management</h2>
+            <p className="text-sm text-muted-foreground">Manage employees, assign departments & positions.</p>
+          </div>
+          {!isReadOnly && (
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={importFileRef}
+                type="file"
+                accept=".xlsx"
+                onChange={handleImportEmployees}
+                className="hidden"
+              />
+              <Button variant="outline" size="sm" disabled={excelBusy} onClick={handleDownloadTemplate}>
+                Template (.xlsx)
+              </Button>
+              <Button variant="outline" size="sm" disabled={excelBusy} onClick={() => importFileRef.current?.click()}>
+                {excelBusy ? "Working…" : "Import Excel"}
+              </Button>
+              <Button variant="secondary" size="sm" disabled={excelBusy} onClick={handleExportEmployees}>
+                Export Employees (.xlsx)
+              </Button>
+            </div>
+          )}
         </div>
       </StaggeredReveal>
 
@@ -2328,6 +2399,20 @@ function PayrollView({ showToast, isReadOnly }) {
               </Button>
               <Button onClick={handleBulkPay} variant="outline" size="sm" disabled={bulkLoading} className="text-emerald-600 border-emerald-200 hover:bg-emerald-50">
                 <Icon name="check" size={14} /> {bulkLoading ? "Processing…" : "Bulk Pay"}
+              </Button>
+              <Button
+                onClick={async () => {
+                  try {
+                    await excelService.exportSitePayroll();
+                    showToast("Payroll Excel exported!", "success");
+                  } catch (err) {
+                    showToast(err.message || "Failed to export payroll", "error");
+                  }
+                }}
+                variant="outline"
+                size="sm"
+              >
+                Export Payroll (.xlsx)
               </Button>
 
           </fieldset>

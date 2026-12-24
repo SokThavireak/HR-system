@@ -5,6 +5,7 @@ import ShiftTemplates from "./ShiftTemplates";
 import WorkSchedulePanel from "./WorkSchedulePanel";
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import { attendanceService } from "../services/attendanceService";
+import { excelService } from "../services/excelService";
 import ToastContainer from "../components/common/ToastContainer";
 import { useToast } from "../hooks/useToast";
 import {
@@ -426,7 +427,25 @@ const AttendancePage = ({ showSidebar = true, standalone = false, admin = false,
             </h1>
             <p className="mt-0.5 text-sm text-muted-foreground">Track clock-ins, late arrivals & attendance exceptions</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {admin && !isReadOnly && (
+              <Button
+                onClick={async () => {
+                  try {
+                    const from = filterType === "day" ? filterDay : filterType === "range" ? filterStartDate : undefined;
+                    const to = filterType === "day" ? filterDay : filterType === "range" ? filterEndDate : undefined;
+                    await excelService.exportSiteAttendance(from, to);
+                    showToast("Attendance Excel exported!");
+                  } catch (err) {
+                    showToast(err.message || "Failed to export attendance", "error");
+                  }
+                }}
+                variant="outline"
+                size="sm"
+              >
+                Export Excel (.xlsx)
+              </Button>
+            )}
             <Button onClick={showAll} variant="secondary" size="sm"><Icon name="calendar" size={14} className="mr-1" /> Show All</Button>
             <Button onClick={resetFilters} variant="secondary" size="sm"><Icon name="refresh" size={14} className="mr-1" /> Reset</Button>
           </div>
