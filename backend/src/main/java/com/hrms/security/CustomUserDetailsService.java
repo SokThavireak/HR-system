@@ -38,9 +38,11 @@ public class CustomUserDetailsService implements UserDetailsService {
                 || role.getName() == RoleName.ROLE_SUPER_ADMIN_VIEWER)) {
             throw new UsernameNotFoundException("Viewer roles must be assigned separately");
         }
+        boolean nonExpired = user.getAccessExpiresAt() == null
+            || user.getAccessExpiresAt().isAfter(java.time.Instant.now());
         return new org.springframework.security.core.userdetails.User(
             user.getEmail(), user.getPassword(), user.getActive(),
-            true, true, true,
+            nonExpired, true, true,
             user.getRoles().stream()
                 .map(r -> new SimpleGrantedAuthority(r.getName().name()))
                 .collect(Collectors.toList())

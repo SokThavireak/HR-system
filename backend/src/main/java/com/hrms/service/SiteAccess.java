@@ -20,7 +20,9 @@ public class SiteAccess {
 
     public User actor() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
-        return users.findByEmail(email).filter(u -> Boolean.TRUE.equals(u.getActive()))
+        return users.findByEmail(email)
+            .filter(u -> Boolean.TRUE.equals(u.getActive()))
+            .filter(u -> u.getAccessExpiresAt() == null || u.getAccessExpiresAt().isAfter(java.time.Instant.now()))
             .orElseThrow(() -> new AccessDeniedException("Active account required"));
     }
 

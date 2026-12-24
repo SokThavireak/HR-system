@@ -146,6 +146,19 @@ public class SuperAdminController {
         Role hrRole = roleRepo.findByName(Role.RoleName.ROLE_HR_ADMIN)
             .orElseThrow(() -> new IllegalStateException("ROLE_HR_ADMIN not initialized"));
 
+        java.time.Instant expiresAt = null;
+        if (req.getExpiresOn() != null) {
+            if (req.getExpiresOn().isBefore(LocalDate.now(site.resolvedZoneId()))) {
+                throw new IllegalArgumentException("Expiry date cannot be in the past");
+            }
+            expiresAt = req.getExpiresOn().atTime(23, 59, 59).atZone(site.resolvedZoneId()).toInstant();
+        } else if (req.getValidDays() != null) {
+            if (req.getValidDays() < 1 || req.getValidDays() > 3650) {
+                throw new IllegalArgumentException("validDays must be between 1 and 3650");
+            }
+            expiresAt = java.time.Instant.now().plus(req.getValidDays(), java.time.temporal.ChronoUnit.DAYS);
+        }
+
         User hr = User.builder()
             .employeeId(req.getEmployeeId())
             .email(normalizedEmail)
@@ -158,13 +171,87 @@ public class SuperAdminController {
             .baseSalary(req.getBaseSalary() != null ? new BigDecimal(req.getBaseSalary()) : null)
             .hireDate(req.getHireDate())
             .active(true)
+            .accessExpiresAt(expiresAt)
             .worksite(site)
             .roles(new HashSet<>(Set.of(hrRole)))
             .build();
         User saved = userRepo.save(hr);
         activityLogService.log("HR account created for " + saved.getFirstName() + " " + saved.getLastName()
-            + " at worksite " + site.getName(), "USER");
+            + " at worksite " + site.getName()
+            + (expiresAt != null ? " (expires " + expiresAt + ")" : ""), "USER");
         return ResponseEntity.ok(AdminUserResponse.from(saved));
+    }
+
+    public record HrAdminEntry(
+        Long id, String firstName, String lastName, String email,
+        Long worksiteId, String worksiteName, Boolean active,
+        java.time.Instant accessExpiresAt, boolean expired
+    ) {
+        static HrAdminEntry from(User u) {
+            java.time.Instant exp = u.getAccessExpiresAt();
+            boolean isExpired = exp != null && !exp.isAfter(java.time.Instant.now());
+            return new HrAdminEntry(
+                u.getId(), u.getFirstName(), u.getLastName(), u.getEmail(),
+                u.getWorksite() != null ? u.getWorksite().getId() : null,
+                u.getWorksite() != null ? u.getWorksite().getName() : null,
+                u.getActive(), exp, isExpired
+            );
+        }
+    }
+
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','SUPER_ADMIN_VIEWER')")
+    @GetMapping("/hr-admins")
+    public List<HrAdminEntry> listHrAdmins() {
+        if (access.attendanceViewer()) return List.of();
+        return userRepo.findAll().stream()
+            .filter(u -> com.hrms.service.SiteAccess.onlyRole(u, Role.RoleName.ROLE_HR_ADMIN))
+            .map(HrAdminEntry::from)
+            .toList();
+    }
+
+    @PutMapping("/hr-admins/{id}/access")
+    @org.springframework.transaction.annotation.Transactional
+    public ResponseEntity<HrAdminEntry> updateHrAdminAccess(
+            @PathVariable Long id,
+            @RequestBody UpdateHrAccessRequest req) {
+        User hr = userRepo.findByIdForUpdate(id)
+            .orElseThrow(() -> new IllegalArgumentException("HR Admin account not found"));
+        if (!com.hrms.service.SiteAccess.onlyRole(hr, Role.RoleName.ROLE_HR_ADMIN)) {
+            throw new IllegalArgumentException("Target account is not an HR Admin");
+        }
+        java.time.ZoneId zone = hr.getWorksite() != null
+            ? hr.getWorksite().resolvedZoneId()
+            : java.time.ZoneId.of(com.hrms.config.AppAttendanceProperties.DEFAULT_TIMEZONE);
+        java.time.Instant now = java.time.Instant.now();
+
+        if (Boolean.TRUE.equals(req.getRestrictNow())) {
+            hr.setAccessExpiresAt(now.minusSeconds(1));
+            activityLogService.log("Super Admin restricted HR Admin access for " + hr.getEmail(), "SECURITY");
+        } else if (Boolean.TRUE.equals(req.getRemoveExpiry())) {
+            hr.setAccessExpiresAt(null);
+            hr.setActive(true);
+            activityLogService.log("Super Admin removed access expiry for HR Admin " + hr.getEmail(), "SECURITY");
+        } else if (req.getExtendDays() != null) {
+            if (req.getExtendDays() < 1 || req.getExtendDays() > 3650) {
+                throw new IllegalArgumentException("extendDays must be between 1 and 3650");
+            }
+            java.time.Instant base = (hr.getAccessExpiresAt() != null && hr.getAccessExpiresAt().isAfter(now))
+                ? hr.getAccessExpiresAt()
+                : now;
+            hr.setAccessExpiresAt(base.plus(req.getExtendDays(), java.time.temporal.ChronoUnit.DAYS));
+            hr.setActive(true);
+            activityLogService.log("Super Admin approved +" + req.getExtendDays() + " days for HR Admin " + hr.getEmail(), "SECURITY");
+        } else if (req.getExpiresOn() != null) {
+            if (req.getExpiresOn().isBefore(LocalDate.now(zone))) {
+                throw new IllegalArgumentException("Expiry date cannot be in the past");
+            }
+            hr.setAccessExpiresAt(req.getExpiresOn().atTime(23, 59, 59).atZone(zone).toInstant());
+            hr.setActive(true);
+            activityLogService.log("Super Admin set HR Admin expiry to " + req.getExpiresOn() + " for " + hr.getEmail(), "SECURITY");
+        } else {
+            throw new IllegalArgumentException("Specify expiresOn, extendDays, removeExpiry, or restrictNow");
+        }
+        return ResponseEntity.ok(HrAdminEntry.from(userRepo.save(hr)));
     }
 
     private boolean assignable(User user) {
@@ -285,6 +372,16 @@ public class SuperAdminController {
         private String baseSalary;
         private LocalDate hireDate;
         private Long worksiteId;
+        private LocalDate expiresOn;
+        private Integer validDays;
+    }
+
+    @Data
+    public static class UpdateHrAccessRequest {
+        private LocalDate expiresOn;
+        private Integer extendDays;
+        private Boolean removeExpiry;
+        private Boolean restrictNow;
     }
 
     @Data

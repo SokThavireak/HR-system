@@ -20,8 +20,14 @@ public class AuthService {
 
     @Transactional(readOnly = true)
     public AuthResponse login(AuthRequest req) {
-        Authentication auth = authManager.authenticate(
-            new UsernamePasswordAuthenticationToken(req.getEmail(), req.getPassword()));
+        Authentication auth;
+        try {
+            auth = authManager.authenticate(
+                new UsernamePasswordAuthenticationToken(req.getEmail(), req.getPassword()));
+        } catch (AccountExpiredException ex) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                "Account access has expired. Contact your Super Admin to approve and extend access.");
+        }
         User user = userRepository.findByEmail(req.getEmail()).orElseThrow();
         var springUser = (org.springframework.security.core.userdetails.User) auth.getPrincipal();
         String token = jwtUtil.generateToken(springUser);

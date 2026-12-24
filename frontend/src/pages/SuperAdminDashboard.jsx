@@ -73,17 +73,21 @@ export default function SuperAdminDashboard({ user, onLogout }) {
     }
   };
   const [siteForm, setSiteForm] = useState({ name: '', latitude: '', longitude: '', geofenceRadiusMeters: '100' });
-  const [hrForm, setHrForm] = useState({ firstName: '', lastName: '', email: '', password: '', worksiteId: '' });
+  const [hrForm, setHrForm] = useState({ firstName: '', lastName: '', email: '', password: '', worksiteId: '', expiresOn: '' });
+  const [hrAdmins, setHrAdmins] = useState([]);
+  const [hrDateMap, setHrDateMap] = useState({});
   const [assignMap, setAssignMap] = useState({});
 
   const loadData = useCallback(async () => {
     try {
-      const [sitesRes, unassignedRes] = await Promise.all([
+      const [sitesRes, unassignedRes, hrRes] = await Promise.all([
         superAdminService.listWorksites(),
         superAdminService.listAssignableUsers(),
+        superAdminService.listHrAdmins().catch(() => ({ data: [] })),
       ]);
       setWorksites(sitesRes.data || []);
       setUnassigned(unassignedRes.data || []);
+      setHrAdmins(hrRes.data || []);
     } catch (err) {
       setErrorMsg(err.message || 'Failed to load Super Admin data');
     }
@@ -125,12 +129,26 @@ export default function SuperAdminDashboard({ user, onLogout }) {
       await superAdminService.createHrAdmin({
         ...hrForm,
         worksiteId: Number(hrForm.worksiteId),
+        expiresOn: hrForm.expiresOn || null,
       });
-      setHrForm({ firstName: '', lastName: '', email: '', password: '', worksiteId: '' });
+      setHrForm({ firstName: '', lastName: '', email: '', password: '', worksiteId: '', expiresOn: '' });
       setStatusMsg('HR Admin account created and assigned to worksite.');
       loadData();
     } catch (err) {
       setErrorMsg(err.message || 'Failed to create HR Admin');
+    }
+  };
+
+  const handleUpdateHrAccess = async (hrId, payload, okMsg) => {
+    if (isReadOnly) return;
+    setErrorMsg('');
+    setStatusMsg('');
+    try {
+      await superAdminService.updateHrAdminAccess(hrId, payload);
+      setStatusMsg(okMsg);
+      loadData();
+    } catch (err) {
+      setErrorMsg(err.message || 'Failed to update HR Admin access');
     }
   };
 
@@ -384,6 +402,15 @@ export default function SuperAdminDashboard({ user, onLogout }) {
                   </option>
                 ))}
               </select>
+              <label className="block text-xs font-semibold text-[#705442]">
+                Access expiry date (optional — restricts account when expired)
+                <input
+                  className="mt-1 w-full rounded-lg border px-3 py-2 text-sm font-normal text-[#3d2b1f]"
+                  type="date"
+                  value={hrForm.expiresOn}
+                  onChange={(e) => setHrForm({ ...hrForm, expiresOn: e.target.value })}
+                />
+              </label>
               <button
                 type="submit"
                 className="w-full rounded-xl py-2.5 text-sm font-semibold text-white cursor-pointer"
@@ -393,6 +420,46 @@ export default function SuperAdminDashboard({ user, onLogout }) {
               </button>
               </fieldset>
             </form>
+            {!isReadOnly && hrAdmins.length > 0 && (
+              <div className="mt-5 space-y-2">
+                <h3 className="text-xs font-semibold uppercase" style={{ color: '#8b7355' }}>
+                  HR Admin Access &amp; Expiry ({hrAdmins.length})
+                </h3>
+                {hrAdmins.map((h) => (
+                  <div key={h.id} className="space-y-2 rounded-lg border p-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-semibold">{h.firstName} {h.lastName}</span> ({h.email})
+                        <p className="text-[11px] text-[#705442]">
+                          {h.worksiteName || 'Unassigned'} · {h.accessExpiresAt ? `Expires ${new Date(h.accessExpiresAt).toLocaleDateString()}` : 'Unlimited'}
+                        </p>
+                      </div>
+                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${h.expired ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'}`}>
+                        {h.expired ? 'Expired · Restricted' : 'Active'}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button type="button" onClick={() => handleUpdateHrAccess(h.id, { extendDays: 30 }, `Approved +30 days for ${h.email}.`)}
+                        className="rounded border border-emerald-300 bg-emerald-50 px-2 py-1 font-semibold text-emerald-700 cursor-pointer">+30d</button>
+                      <button type="button" onClick={() => handleUpdateHrAccess(h.id, { extendDays: 90 }, `Approved +90 days for ${h.email}.`)}
+                        className="rounded border border-emerald-300 bg-emerald-50 px-2 py-1 font-semibold text-emerald-700 cursor-pointer">+90d</button>
+                      <input type="date" value={hrDateMap[h.id] || ''} onChange={e => setHrDateMap({ ...hrDateMap, [h.id]: e.target.value })}
+                        className="rounded border px-2 py-1 text-[11px]" />
+                      <button type="button" onClick={() => {
+                        if (!hrDateMap[h.id]) return setErrorMsg('Choose an expiry date first.');
+                        handleUpdateHrAccess(h.id, { expiresOn: hrDateMap[h.id] }, `Updated expiry date for ${h.email}.`);
+                      }} className="rounded border px-2 py-1 font-semibold cursor-pointer">Set date</button>
+                      <button type="button" onClick={() => handleUpdateHrAccess(h.id, { removeExpiry: true }, `Removed expiry (unlimited) for ${h.email}.`)}
+                        className="rounded border px-2 py-1 cursor-pointer">Unlimited</button>
+                      {!h.expired && (
+                        <button type="button" onClick={() => handleUpdateHrAccess(h.id, { restrictNow: true }, `Restricted HR Admin ${h.email}.`)}
+                          className="rounded border border-red-300 bg-red-50 px-2 py-1 font-semibold text-red-700 cursor-pointer">Restrict</button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 

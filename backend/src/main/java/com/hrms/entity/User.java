@@ -51,6 +51,9 @@ public class User {
     @Builder.Default
     private Boolean active = true;
 
+    // Optional account access expiry (null = unlimited; once past, access is restricted until Super Admin extends)
+    private java.time.Instant accessExpiresAt;
+
     // Explicit reminder consent: true + consentAt = opted in, false = opted out, null = unset (suppressed)
     private Boolean telegramRemindersEnabled;
     private java.time.Instant telegramRemindersConsentAt;
