@@ -55,4 +55,14 @@ export const excelService = {
       { worksiteId: worksiteId || undefined, from: from || undefined, to: to || undefined },
       'payroll-super-admin.xlsx'
     ),
+  downloadSuperAdminEmployeeTemplate: () =>
+    downloadBlob('/super-admin/excel/employees/template', {}, 'employee-import-template.xlsx'),
+  importSuperAdminEmployees: (worksiteId, file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return api.post('/super-admin/excel/employees/import', formData, {
+      params: { worksiteId },
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
 };

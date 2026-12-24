@@ -30,6 +30,7 @@ export default function SuperAdminDashboard({ user, onLogout }) {
   const [exportFrom, setExportFrom] = useState('');
   const [exportTo, setExportTo] = useState('');
   const [exportBusy, setExportBusy] = useState(false);
+  const superImportRef = React.useRef(null);
 
   const runSuperExport = async (kind) => {
     setErrorMsg('');
@@ -39,10 +40,34 @@ export default function SuperAdminDashboard({ user, onLogout }) {
       const sid = exportSiteId ? Number(exportSiteId) : undefined;
       if (kind === 'all') await excelService.exportSuperAdminAll(sid, exportFrom, exportTo);
       else if (kind === 'attendance') await excelService.exportSuperAdminAttendance(sid, exportFrom, exportTo);
+      else if (kind === 'template') await excelService.downloadSuperAdminEmployeeTemplate();
       else await excelService.exportSuperAdminPayroll(sid, exportFrom, exportTo);
-      setStatusMsg('Excel export downloaded.');
+      setStatusMsg(kind === 'template' ? 'Employee import template downloaded.' : 'Excel export downloaded.');
     } catch (err) {
       setErrorMsg(err.message || 'Failed to export Excel data');
+    } finally {
+      setExportBusy(false);
+    }
+  };
+
+  const handleSuperImport = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!exportSiteId) {
+      setErrorMsg('Select a specific active worksite in Worksite scope before importing employees.');
+      return;
+    }
+    setErrorMsg('');
+    setStatusMsg('');
+    setExportBusy(true);
+    try {
+      const { data } = await excelService.importSuperAdminEmployees(Number(exportSiteId), file);
+      const summary = `Import complete: ${data.created} created, ${data.updated} updated, ${data.skipped} skipped.`;
+      setStatusMsg(data.errors?.length ? `${summary} ${data.errors[0]}` : summary);
+      loadData();
+    } catch (err) {
+      setErrorMsg(err.message || 'Failed to import Excel file');
     } finally {
       setExportBusy(false);
     }
@@ -186,10 +211,11 @@ export default function SuperAdminDashboard({ user, onLogout }) {
           <section className="rounded-2xl bg-[#fffbf7] p-6 shadow-md">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-lg font-bold">Excel Data Export</h2>
-                <p className="text-sm text-[#705442]">Export attendance, payroll salary, or the full workbook (.xlsx) for all worksites or one site.</p>
+                <h2 className="text-lg font-bold">Excel Data Export &amp; Import</h2>
+                <p className="text-sm text-[#705442]">Export attendance, payroll salary, or full data (.xlsx), or import employees into a selected worksite.</p>
               </div>
             </div>
+            <input ref={superImportRef} type="file" accept=".xlsx" onChange={handleSuperImport} className="hidden" />
             <div className="flex flex-wrap items-end gap-3">
               <label className="flex flex-col gap-1 text-xs font-semibold">
                 Worksite scope
@@ -211,15 +237,29 @@ export default function SuperAdminDashboard({ user, onLogout }) {
               </label>
               <button type="button" disabled={exportBusy} onClick={() => runSuperExport('attendance')}
                 className="rounded-xl border border-[#d9cabc] bg-white px-4 py-2 text-sm font-semibold text-[#3d2b1f] hover:bg-[#f7efe7] cursor-pointer">
-                {exportBusy ? 'Exporting…' : 'Attendance (.xlsx)'}
+                {exportBusy ? 'Working…' : 'Attendance (.xlsx)'}
               </button>
               <button type="button" disabled={exportBusy} onClick={() => runSuperExport('payroll')}
                 className="rounded-xl border border-[#d9cabc] bg-white px-4 py-2 text-sm font-semibold text-[#3d2b1f] hover:bg-[#f7efe7] cursor-pointer">
-                {exportBusy ? 'Exporting…' : 'Payroll & Salary (.xlsx)'}
+                {exportBusy ? 'Working…' : 'Payroll & Salary (.xlsx)'}
               </button>
               <button type="button" disabled={exportBusy} onClick={() => runSuperExport('all')}
                 className="rounded-xl bg-[#9a0002] px-4 py-2 text-sm font-semibold text-white cursor-pointer">
-                {exportBusy ? 'Exporting…' : 'Export All Data (.xlsx)'}
+                {exportBusy ? 'Working…' : 'Export All Data (.xlsx)'}
+              </button>
+              <button type="button" disabled={exportBusy} onClick={() => runSuperExport('template')}
+                className="rounded-xl border border-[#d9cabc] bg-white px-4 py-2 text-sm font-semibold text-[#3d2b1f] hover:bg-[#f7efe7] cursor-pointer">
+                Template (.xlsx)
+              </button>
+              <button type="button" disabled={exportBusy} onClick={() => {
+                if (!exportSiteId) {
+                  setErrorMsg('Select a specific active worksite in Worksite scope before importing employees.');
+                  return;
+                }
+                superImportRef.current?.click();
+              }}
+                className="rounded-xl border border-[#9a0002] bg-white px-4 py-2 text-sm font-semibold text-[#9a0002] hover:bg-[#faf0ee] cursor-pointer">
+                Import Excel (.xlsx)
               </button>
             </div>
           </section>

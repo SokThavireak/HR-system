@@ -26,6 +26,7 @@ public class ExcelDataController {
 
     private final ExcelDataService excelService;
     private final SiteAccess access;
+    private final com.hrms.repository.WorksiteRepository worksiteRepo;
 
     // ── HR Admin & selected-site Super Admin endpoints (site-scoped) ──
 
@@ -108,6 +109,25 @@ public class ExcelDataController {
         String scope = worksiteId != null ? "site-" + worksiteId : "all-sites";
         return xlsx(excelService.exportPayroll(worksiteId, from, to),
             "payroll-" + scope + "-" + LocalDate.now() + ".xlsx");
+    }
+
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @GetMapping("/super-admin/excel/employees/template")
+    public ResponseEntity<byte[]> downloadSuperAdminEmployeeTemplate() throws IOException {
+        access.actor();
+        return xlsx(excelService.employeeImportTemplate(), "employee-import-template.xlsx");
+    }
+
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @PostMapping(value = "/super-admin/excel/employees/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ExcelDataService.ImportResult> importSuperAdminEmployees(
+            @RequestParam Long worksiteId,
+            @RequestParam("file") MultipartFile file) throws IOException {
+        access.actor();
+        Worksite site = worksiteRepo.findById(worksiteId)
+            .filter(w -> Boolean.TRUE.equals(w.getActive()))
+            .orElseThrow(() -> new IllegalArgumentException("Select an active worksite before importing employees."));
+        return ResponseEntity.ok(excelService.importEmployees(file, site));
     }
 
     private ResponseEntity<byte[]> xlsx(byte[] bytes, String filename) {

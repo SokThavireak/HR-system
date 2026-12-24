@@ -215,5 +215,31 @@ class ExcelExportImportIntegrationTest {
         // Cross-site employee B must remain unchanged
         User untouchedB = users.findById(empB.getId()).orElseThrow();
         assertThat(untouchedB.getFirstName()).isEqualTo("Excel");
+
+        // Super Admin imports directly into Site B via /super-admin/excel/employees/import
+        byte[] saUpload;
+        try (Workbook wb = new XSSFWorkbook()) {
+            Sheet s = wb.createSheet("Employees");
+            s.createRow(0).createCell(0).setCellValue("Header");
+            Row r = s.createRow(1);
+            r.createCell(1).setCellValue("SuperImported");
+            r.createCell(2).setCellValue("Staff");
+            r.createCell(3).setCellValue("sa.imported@excel.example.test");
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            wb.write(out);
+            saUpload = out.toByteArray();
+        }
+        MockMultipartFile saFile = new MockMultipartFile(
+            "file", "sa-employees.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            saUpload);
+        mvc.perform(multipart("/api/v1/super-admin/excel/employees/import")
+                .file(saFile)
+                .param("worksiteId", siteB.getId().toString())
+                .header("Authorization", saToken))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.created").value(1));
+        assertThat(users.findByEmail("sa.imported@excel.example.test").orElseThrow().getWorksite().getId())
+            .isEqualTo(siteB.getId());
     }
 }
