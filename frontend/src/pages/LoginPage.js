@@ -77,20 +77,18 @@ export default function LoginPage({ onLogin, onPreview }) {
     try {
       const { data } = await authService.login(email, password);
       localStorage.setItem("hrms_token", data.token);
-      
-      // Fetch full user details to ensure all profile fields are available immediately
-      try {
-        const userRes = await authService.getCurrentUser();
-        onLogin({ ...data, ...userRes.data });
-      } catch (e) {
-        onLogin(data);
-      }
+      onLogin(data);
     } catch (err) {
       setError(err.message || "Invalid credentials. Please try again.");
     } finally {
       setLoading(false);
     }
   };
+
+  // Pre-warm backend container and DB while the user types credentials
+  React.useEffect(() => {
+    fetch("/api/v1/auth/me", { method: "GET", credentials: "omit" }).catch(() => {});
+  }, []);
 
   // Auto-cycle testimonials every 5 seconds
   React.useEffect(() => {
