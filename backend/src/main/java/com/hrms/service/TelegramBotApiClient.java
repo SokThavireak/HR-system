@@ -41,9 +41,11 @@ public class TelegramBotApiClient implements TelegramReminderSender {
 
     Map<String, Object> keyboard(TelegramChatService.Keyboard type) {
         return switch (type) {
-            case MENU -> Map.of("resize_keyboard", true, "keyboard", List.of(
-                List.of(button("Check in"), button("Check out")),
-                List.of(button("History"), button("Check location")), List.of(button("Log out"))));
+            case MENU -> Map.of("resize_keyboard", true, "is_persistent", true, "keyboard", List.of(
+                List.of(button("🟢 Check in"), button("🔴 Check out")),
+                List.of(button("📊 Status"), button("📅 My Schedule")),
+                List.of(button("📜 History"), button("📍 Check location")),
+                List.of(button("🔔 Reminders"), button("🚪 Log out"))));
             // Telegram's request_location sends a single point. Keep it exclusive to /gps.
             case LIVE -> Map.of("resize_keyboard", true, "keyboard", List.of(List.of(button("Cancel"))));
             case LOCATION -> Map.of("resize_keyboard", true, "one_time_keyboard", true, "keyboard", List.of(

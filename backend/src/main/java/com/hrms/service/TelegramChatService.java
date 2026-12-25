@@ -42,6 +42,7 @@ public class TelegramChatService {
     private final AttendanceService attendance;
     private final AttendanceReceiptService receiptService;
     private final TelegramService telegram;
+    private final com.hrms.repository.ShiftTemplateRepository shiftTemplates;
     private final Clock clock;
 
     private static String time(LocalDateTime value) {
@@ -49,8 +50,15 @@ public class TelegramChatService {
     }
 
     public static Reply welcome(String name) {
-        return new Reply("Welcome, " + name + "!\n/checkin · /checkout · /status · /history\n"
-            + "/gps to check your location · /logout to disconnect", MENU);
+        return new Reply(
+            "👋 Welcome, " + name + "!\n\n"
+            + "Use the menu buttons below:\n"
+            + "• 🟢 Check in / 🔴 Check out — Live GPS attendance\n"
+            + "• 📊 Status / 📅 My Schedule — Today's shift & hours\n"
+            + "• 📜 History / 📍 Check location — Records & GPS test\n"
+            + "• 🔔 Reminders — Turn 15-min pre-shift alerts on or off\n\n"
+            + "Commands: /checkin · /checkout · /status · /schedule · /history · /gps · /reminders · /logout",
+            MENU);
     }
 
     // Lock the employee first, then read the current link, just as in link/unlink.
@@ -78,28 +86,92 @@ public class TelegramChatService {
         link.setLastMessageId(messageId);
         User user = link.getUser();
         String stopReminder = waiting(link.getPendingAction()) ? STOP_LIVE : "";
-        if (command.equals("/logout") || command.equals("log out")) {
+        if (command.equals("/logout") || command.equals("log out") || command.equals("🚪 log out")) {
             telegram.unlinkTelegram(user.getId());
-            return new Reply("Logged out of Telegram attendance. Use /login to connect again." + stopReminder, LOGIN);
+            return new Reply("👋 Logged out of Telegram attendance. Use /login to connect again." + stopReminder, LOGIN);
         }
         TelegramService.requireEmployee(user);
         if (message.has("location")) return locate(link, message, date, date, false);
         link.clearLocationRequest();
         return switch (command) {
             case "/start", "/login", "log in", "/help" -> welcome(user.getFirstName());
-            case "/checkin", "check in" -> prompt(link, true, date);
-            case "/checkout", "check out" -> prompt(link, false, date);
-            case "/status", "status", "attendance status" -> statusReceipt(user);
+            case "/checkin", "check in", "🟢 check in" -> prompt(link, true, date);
+            case "/checkout", "check out", "🔴 check out" -> prompt(link, false, date);
+            case "/status", "status", "attendance status", "📊 status" -> statusReceipt(user);
+            case "/schedule", "my schedule", "📅 my schedule" -> mySchedule(user);
+            case "/reminders", "reminders", "🔔 reminders" -> toggleReminders(user);
             case "/cancel", "cancel" -> new Reply("Location request cancelled." + stopReminder, MENU);
-            case "/gps", "phone gps", "check location" -> {
+            case "/gps", "phone gps", "check location", "📍 check location" -> {
                 if (!fresh(date)) yield expired();
                 link.setPendingAction("GPS");
                 link.setLocationRequestedAt(Instant.ofEpochSecond(date));
-                yield new Reply("Tap Send current location within 60 seconds to check your worksite distance. This will not record attendance.", LOCATION);
+                yield new Reply("📍 Tap Send current location within 60 seconds to check your worksite distance. This will not record attendance.", LOCATION);
             }
-            default -> command.equals("history") || command.matches("/history( [1-9][0-9]{0,5})?")
-                ? history(user, command) : new Reply("Choose an action or send /start.", MENU);
+            default -> command.equals("history") || command.equals("📜 history") || command.matches("/history( [1-9][0-9]{0,5})?")
+                ? history(user, command.replace("📜 ", "")) : new Reply("Choose an action from the buttons below or send /start.", MENU);
         };
+    }
+
+    private Reply mySchedule(User user) {
+        var site = user.getWorksite();
+        String siteName = site != null ? site.getName() : "Not assigned";
+        var tpl = (user.getShiftTemplateId() != null && site != null)
+            ? shiftTemplates.findByIdAndSiteId(user.getShiftTemplateId(), site.getId()).orElse(null)
+            : null;
+        java.time.LocalTime start = user.getWorkStartTime() != null ? user.getWorkStartTime() : (tpl != null ? tpl.getStartTime() : null);
+        java.time.LocalTime end = user.getWorkEndTime() != null ? user.getWorkEndTime() : (tpl != null ? tpl.getEndTime() : null);
+        java.time.LocalTime lunchStart = user.getLunchStart() != null ? user.getLunchStart() : (tpl != null ? tpl.getLunchStart() : null);
+        java.time.LocalTime lunchEnd = user.getLunchEnd() != null ? user.getLunchEnd() : (tpl != null ? tpl.getLunchEnd() : null);
+
+        StringBuilder sb = new StringBuilder("📅 My Schedule\n");
+        sb.append("🏢 Worksite: ").append(siteName);
+        if (tpl != null) {
+            sb.append("\n📋 Template: ").append(tpl.getName());
+            sb.append("\n📆 Work days: ").append(formatWeekdays(tpl.getWeekdays()));
+        } else {
+            sb.append("\n📆 Work days: Mon · Tue · Wed · Thu · Fri");
+        }
+        if (start != null && end != null) {
+            if (lunchStart != null && lunchEnd != null) {
+                sb.append("\n🕐 Session 1: ").append(TIME.format(start)).append(" – ").append(TIME.format(lunchStart));
+                sb.append("\n🕐 Session 2: ").append(TIME.format(lunchEnd)).append(" – ").append(TIME.format(end));
+            } else {
+                sb.append("\n🕐 Shift: ").append(TIME.format(start)).append(" – ").append(TIME.format(end));
+            }
+        } else {
+            sb.append("\n🕐 Shift: Standard hours (ask HR to set your schedule)");
+        }
+        boolean optedIn = Boolean.TRUE.equals(user.getTelegramRemindersEnabled()) && user.getTelegramRemindersConsentAt() != null;
+        sb.append("\n🔔 15-min pre-shift alerts: ").append(optedIn ? "ON" : "OFF (tap 🔔 Reminders to enable)");
+        return new Reply(sb.toString(), MENU);
+    }
+
+    private Reply toggleReminders(User user) {
+        boolean currentlyOn = Boolean.TRUE.equals(user.getTelegramRemindersEnabled())
+            && user.getTelegramRemindersConsentAt() != null;
+        if (currentlyOn) {
+            user.setTelegramRemindersEnabled(false);
+            user.setTelegramRemindersConsentAt(clock.instant());
+            users.save(user);
+            return new Reply("🔕 Shift reminders turned OFF.\nYou will not receive automatic 15-minute check-in/check-out alerts. Tap 🔔 Reminders anytime to turn them back ON.", MENU);
+        }
+        user.setTelegramRemindersEnabled(true);
+        user.setTelegramRemindersConsentAt(clock.instant());
+        users.save(user);
+        return new Reply("🔔 Shift reminders turned ON!\nOn your working days, I will automatically send you a check-in / check-out prompt 15 minutes before your shift starts and ends.", MENU);
+    }
+
+    private static String formatWeekdays(String digits) {
+        if (digits == null || digits.isBlank()) return "Mon · Tue · Wed · Thu · Fri";
+        String[] names = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 7; i++) {
+            if (digits.contains(String.valueOf(i + 1))) {
+                if (!sb.isEmpty()) sb.append(" · ");
+                sb.append(names[i]);
+            }
+        }
+        return sb.isEmpty() ? "—" : sb.toString();
     }
 
     private Reply statusReceipt(User user) {
